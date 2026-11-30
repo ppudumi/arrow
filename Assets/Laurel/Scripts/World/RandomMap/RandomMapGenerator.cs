@@ -42,6 +42,18 @@ namespace Laurel
         public RandomMapData Data { get; private set; }
 
         private float backdropWidth;
+        private readonly SpriteRenderer[] cloudLayers = new SpriteRenderer[4];
+        private static readonly string[] CloudLayerPaths =
+        {
+            "LaurelMap/SkyLayers/sky_0_backdrop",
+            "LaurelMap/SkyLayers/sky_1_cloud_far",
+            "LaurelMap/SkyLayers/sky_2_cloud_mid",
+            "LaurelMap/SkyLayers/sky_3_cloud_near",
+        };
+        private static readonly float[] CloudParallaxOffsets = { 0.08f, 0.03f, -0.04f, -0.11f };
+        private static readonly float[] CloudLayerScales = { 1.00f, 1.04f, 1.09f, 1.15f };
+        private float baseBackdropScale = 1f;
+        private Vector2 baseBackdropPivotOff;
 
         private void Start()
         {
@@ -226,6 +238,9 @@ namespace Laurel
             backdropImage.transform.localScale = new Vector3(scale, scale, 1f);
             Vector2 pivotOff = (s.pivot - s.rect.size * 0.5f) / s.pixelsPerUnit * scale;
             backdropImage.transform.localPosition = new Vector3(pivotOff.x, pivotOff.y, 0f);
+            baseBackdropScale = scale;
+            baseBackdropPivotOff = pivotOff;
+            EnsureCloudParallaxLayers(s);
             const float far = 400f;
             Fill(skyFill, new Vector2(0f, h * 0.5f + far * 0.5f - 0.01f), new Vector2(far, far));
             Fill(groundFill, new Vector2(0f, -h * 0.5f - far * 0.5f + 0.01f), new Vector2(far, far));
@@ -245,14 +260,53 @@ namespace Laurel
             r.transform.localPosition = new Vector3(localCenter.x + pivotOff.x * size.x / sw, localCenter.y + pivotOff.y * size.y / sh, 0f);
         }
 
+        private void EnsureCloudParallaxLayers(Sprite baseSprite)
+        {
+            if (backdropImage == null || baseSprite == null) return;
+            bool loadedAny = false;
+            for (int i = 0; i < cloudLayers.Length; i++)
+            {
+                if (cloudLayers[i] == null)
+                {
+                    var tex = Resources.Load<Texture2D>(CloudLayerPaths[i]);
+                    if (tex == null) continue;
+                    tex.filterMode = FilterMode.Bilinear;
+                    var sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), baseSprite.pixelsPerUnit);
+                    var go = new GameObject($"SkyCloudLayer_{i}");
+                    go.transform.SetParent(backdropRoot, false);
+                    var sr = go.AddComponent<SpriteRenderer>();
+                    sr.sprite = sp;
+                    sr.sortingLayerID = backdropImage.sortingLayerID;
+                    sr.sortingOrder = backdropImage.sortingOrder + i;
+                    cloudLayers[i] = sr;
+                }
+                if (cloudLayers[i] != null)
+                {
+                    loadedAny = true;
+                    float ls = baseBackdropScale * CloudLayerScales[i];
+                    cloudLayers[i].transform.localScale = new Vector3(ls, ls, 1f);
+                }
+            }
+            if (loadedAny) backdropImage.enabled = false;
+        }
+
         private void UpdateBackdrop()
         {
             if (backdropRoot == null || Data == null) return;
             var cam = cameraRig != null ? cameraRig.transform : (Camera.main != null ? Camera.main.transform : null);
             Vector2 center = new Vector2(Data.width * 0.5f, cameraSize + 1f); // 지면 근처가 이미지 아래쪽에 오도록
             Vector2 camPos = cam != null ? (Vector2)cam.position : center;
-            Vector2 p = center + (camPos - center) * parallax;
+            Vector2 delta = camPos - center;
+            Vector2 p = center + delta * parallax;
             backdropRoot.position = new Vector3(p.x, p.y, 5f);
+
+            for (int i = 0; i < cloudLayers.Length; i++)
+            {
+                var sr = cloudLayers[i];
+                if (sr == null) continue;
+                Vector2 layerOff = delta * CloudParallaxOffsets[i];
+                sr.transform.localPosition = new Vector3(baseBackdropPivotOff.x + layerOff.x, baseBackdropPivotOff.y + layerOff.y * 0.6f, 0f);
+            }
         }
 
         private void LateUpdate() => UpdateBackdrop();

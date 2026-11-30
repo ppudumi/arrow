@@ -124,7 +124,8 @@ namespace Laurel
         {
             if (I != null && I != this) { Destroy(gameObject); return; }
             I = this;
-            Application.targetFrameRate = 60;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
             DB.Load();
             // 궁술 테스트 씬, 블리츠 시연 모드, 또는 단독 실행한 1스테이지 씬: 세이브를 읽지도 쓰지도 않는다
             ArcheryTest = FindAnyObjectByType<ArcheryTestArena>();

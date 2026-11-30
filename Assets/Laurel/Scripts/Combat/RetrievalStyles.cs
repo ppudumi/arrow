@@ -308,8 +308,21 @@ namespace Laurel
 
         private void SpawnAfterimagesAlongPath(Procedural2D.ProceduralCharacterController ctrl, Vector2 from, Vector2 to)
         {
-            float dist = Vector2.Distance(from, to);
+            Vector2 delta = to - from;
+            float dist = delta.magnitude;
             int count = Mathf.Clamp(Mathf.CeilToInt(dist / 0.9f), 2, 8);
+
+            Quaternion? rot = null;
+            float? facingSign = null;
+            if (dist > 0.05f)
+            {
+                Vector2 dir = delta / dist;
+                float sign = dir.x >= 0f ? 1f : -1f;
+                float angle = Mathf.Atan2(dir.y, Mathf.Abs(dir.x)) * Mathf.Rad2Deg * sign;
+                rot = Quaternion.Euler(0f, 0f, angle);
+                if (Mathf.Abs(dir.x) > 0.05f) facingSign = sign;
+            }
+
             var tr = ctrl.transform;
             Vector3 origPos = tr.position;
             for (int i = 0; i < count; i++)
@@ -317,7 +330,7 @@ namespace Laurel
                 float u = i / (float)count;
                 Vector2 p = Vector2.Lerp(from, to, u);
                 tr.position = new Vector3(p.x, p.y, origPos.z);
-                ctrl.SpawnGhostTrail(AresGhostColor);
+                ctrl.SpawnGhostTrail(AresGhostColor, rot, facingSign);
             }
             tr.position = origPos;
         }
@@ -373,6 +386,7 @@ namespace Laurel
                     scratch.Add(a);
             }
 
+            bool pulledFromEnemy = false;
             if (scratch.Count > 0)
             {
                 var pulling = new List<ArrowBody>(scratch);
@@ -380,6 +394,7 @@ namespace Laurel
                 {
                     if (a.State == ArrowState.Stuck && a.StuckEnemy != null && a.StuckEnemy.IsAlive)
                     {
+                        pulledFromEnemy = true;
                         HitResolver.Resolve(combat, a, a.StuckEnemy, null, a.transform.position, HitSource.Pull);
                         RetriggerTotal++;
                     }
@@ -392,8 +407,17 @@ namespace Laurel
                 combat.Log($"아레스 뽑기: {pulling.Count}발 회수");
             }
 
-            Fx.AresPullSlashAndFlash(center);
-            Sfx.Play("aresSlash", 0.85f, 1f);
+            if (pulledFromEnemy)
+            {
+                Fx.AresPullSlashAndFlash(center);
+                Sfx.Play("aresSlash", 0.85f, 1f);
+            }
+            else
+            {
+                Fx.Burst(center, new Color(1f, 0.35f, 0.28f, 0.85f), 6, 4.5f, 0.16f, 0.24f, 6f);
+                Fx.WaveRing(center, 0.65f, 0.14f, new Color(1f, 0.35f, 0.25f, 0.55f));
+                Sfx.Play("pick", 0.65f, 1.05f);
+            }
             targetArrow = null;
         }
 

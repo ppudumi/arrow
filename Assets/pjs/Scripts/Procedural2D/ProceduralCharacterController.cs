@@ -761,7 +761,7 @@ namespace Procedural2D
             }
         }
 
-        public void SpawnGhostTrail(Color? colorOverride = null)
+        public void SpawnGhostTrail(Color? colorOverride = null, Quaternion? rotationOverride = null, float? facingSignOverride = null)
         {
             if (visualTransform == null) return;
             Color col = colorOverride ?? ghostColor;
@@ -769,8 +769,11 @@ namespace Procedural2D
             // 잔상 루트 컨테이너 생성
             GameObject ghostRoot = new GameObject("Ghost_Afterimage");
             ghostRoot.transform.position = visualTransform.position;
-            ghostRoot.transform.rotation = visualTransform.rotation;
-            ghostRoot.transform.localScale = visualTransform.lossyScale;
+            ghostRoot.transform.rotation = rotationOverride ?? visualTransform.rotation;
+            Vector3 ls = visualTransform.lossyScale;
+            if (facingSignOverride.HasValue)
+                ls.x = Mathf.Abs(ls.x) * (facingSignOverride.Value >= 0f ? 1f : -1f);
+            ghostRoot.transform.localScale = ls;
 
             int cc = visualTransform.childCount;
             if (cachedGhostSourceRenderers == null || cachedGhostChildCount != cc)
