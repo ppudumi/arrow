@@ -149,43 +149,255 @@ namespace Laurel
         public override string StatusText() => $"R 누르기: 부르기 (귀환 중 {CountReturning(Source)}발)";
     }
 
-    /// <summary>아레스 — 뽑기: 박힌 지 0.5초 지난 화살이 있는 적에게 다가가면 모두 뽑으며 적중 판정을 한 번 더 한다.</summary>
+    /// <summary>아레스 — 뽑기: 우클릭 시 마우스와 가장 가까운 멈춰있는(박힌/떨어진) 화살로 즉시 돌진해 주변 화살을 모두 회수한다.</summary>
     public class AresPull : RetrievalBehaviour
     {
+        private const float DashDuration = 0.045f;
+        private const float ColliderClearance = 0.06f;
+        private const float AreaPullRadius = 4.2f;
+        private static readonly Color AresGhostColor = new Color(1f, 0.16f, 0.14f, 0.82f);
+        private static readonly Color TargetLineColor = new Color(0.95f, 0.22f, 0.20f, 0.30f);
+
+        private bool dashing;
+        private ArrowBody targetArrow;
+        private Vector2 dashStartPos;
+        private Vector2 dashTargetPos;
+        private Vector2 dashStopPos;
+        private float dashTimer;
+        private LineRenderer targetLine;
+        private Collider2D playerCollider;
+        private bool savedColliderEnabled = true;
+        private readonly Collider2D[] overlapHits = new Collider2D[8];
+
         public int PulledTotal { get; private set; }
         public int RetriggerTotal { get; private set; }
         public AresPull(PlayerCombat c) : base(c) { }
         public override RetrievalStyle Style => RetrievalStyle.Ares;
 
+        public override void Dispose()
+        {
+            EndDash();
+            if (targetLine != null)
+            {
+                Object.Destroy(targetLine.gameObject);
+                targetLine = null;
+            }
+        }
+
         public override void Tick(CombatInput input, float dt)
         {
             base.Tick(input, dt);
-            if (combat.Room == null) return;
-            Vector2 p = combat.PlayerCenter;
-            foreach (var enemy in combat.Room.Enemies)
+
+            if (dashing)
             {
-                if (enemy == null || enemy.StuckArrows.Count == 0 || enemy.DistanceFrom(p) > Cfg.aresPullRadius) continue;
-                scratch.Clear();
-                foreach (var a in enemy.StuckArrows) if (a.State == ArrowState.Stuck && a.StateTime >= Cfg.aresPullDelay) scratch.Add(a);
-                if (scratch.Count == 0) continue;
+                UpdateTargetLine(true, dashTargetPos);
+                StepDash(dt);
+                return;
+            }
+
+            ArrowBody best = FindClosestStoppedArrowToMouse(input.aimWorld);
+            UpdateTargetLine(best != null, best != null ? (Vector2)best.transform.position : Vector2.zero);
+
+            if (input.rightClickDown && best != null)
+            {
+                StartDashToArrow(best);
+            }
+        }
+
+        private void UpdateTargetLine(bool show, Vector2 targetPos)
+        {
+            if (!show)
+            {
+                if (targetLine != null && targetLine.enabled) targetLine.enabled = false;
+                return;
+            }
+            if (targetLine == null)
+            {
+                var go = new GameObject("AresTargetLine");
+                targetLine = go.AddComponent<LineRenderer>();
+                targetLine.useWorldSpace = true;
+                targetLine.positionCount = 2;
+                targetLine.sharedMaterial = Fx.GetSharedLineMat();
+                targetLine.sortingOrder = 18;
+                targetLine.startWidth = 0.045f;
+                targetLine.endWidth = 0.045f;
+                targetLine.startColor = TargetLineColor;
+                targetLine.endColor = TargetLineColor;
+            }
+            targetLine.enabled = true;
+            targetLine.SetPosition(0, (Vector3)combat.PlayerCenter);
+            targetLine.SetPosition(1, (Vector3)targetPos);
+        }
+
+        private ArrowBody FindClosestStoppedArrowToMouse(Vector2 mouseWorld)
+        {
+            ArrowBody best = null;
+            float bestDist = float.MaxValue;
+            foreach (var a in combat.Bodies)
+            {
+                if (a == null) continue;
+                if (a.State != ArrowState.Stuck && a.State != ArrowState.Grounded) continue;
+                float d = Vector2.Distance(a.transform.position, mouseWorld);
+                if (d < bestDist) { bestDist = d; best = a; }
+            }
+            return best;
+        }
+
+        private Vector2 ComputeSafeStopPos(Vector2 startPos, Vector2 goalPos)
+        {
+            var rb = combat.Avatar != null ? combat.Avatar.Body : null;
+            var col = combat.Avatar != null ? combat.Avatar.GetComponent<Collider2D>() : null;
+            if (rb == null || col == null) return goalPos;
+
+            Vector2 size = col.bounds.size * 0.9f;
+            Vector2 delta = goalPos - startPos;
+            Vector2 backDir = delta.sqrMagnitude > 0.0001f ? -delta.normalized : Vector2.up;
+
+            // 경로상의 발판/구조물은 모두 통과하고, 도착 지점(goalPos) 자체가 고체 벽/바닥 내부일 때만 최소한으로 밀어낸다.
+            for (int step = 0; step <= 8; step++)
+            {
+                Vector2 probe = goalPos + backDir * (step * 0.18f);
+                if (!OverlapsSolid(probe, size, rb)) return probe;
+                if (step > 0)
+                {
+                    Vector2 probeUp = goalPos + Vector2.up * (step * 0.18f);
+                    if (!OverlapsSolid(probeUp, size, rb)) return probeUp;
+                }
+            }
+            return goalPos;
+        }
+
+        private bool OverlapsSolid(Vector2 center, Vector2 size, Rigidbody2D rb)
+        {
+            var filter = new ContactFilter2D { useTriggers = false };
+            int n = Physics2D.OverlapBox(center, size, 0f, filter, overlapHits);
+            for (int i = 0; i < n; i++)
+            {
+                var c = overlapHits[i];
+                if (c == null || c.isTrigger) continue;
+                if (c.attachedRigidbody == rb || c.transform.IsChildOf(rb.transform)) continue;
+                return true;
+            }
+            return false;
+        }
+
+        private void StartDashToArrow(ArrowBody arrow)
+        {
+            targetArrow = arrow;
+            dashStartPos = combat.PlayerCenter;
+            dashTargetPos = arrow.transform.position;
+            dashStopPos = ComputeSafeStopPos(dashStartPos, dashTargetPos);
+            dashTimer = 0f;
+            dashing = true;
+
+            playerCollider = combat.Avatar != null ? combat.Avatar.GetComponent<Collider2D>() : null;
+            if (playerCollider != null)
+            {
+                savedColliderEnabled = playerCollider.enabled;
+                playerCollider.enabled = false;
+            }
+
+            var ctrl = combat.Avatar != null ? combat.Avatar.Controller : null;
+            if (ctrl != null)
+            {
+                ctrl.SetExternalDash(true);
+                SpawnAfterimagesAlongPath(ctrl, dashStartPos, dashStopPos);
+            }
+            Sfx.Play("aresDash", 0.7f, 1.05f);
+        }
+
+        private void SpawnAfterimagesAlongPath(Procedural2D.ProceduralCharacterController ctrl, Vector2 from, Vector2 to)
+        {
+            float dist = Vector2.Distance(from, to);
+            int count = Mathf.Clamp(Mathf.CeilToInt(dist / 0.9f), 2, 8);
+            var tr = ctrl.transform;
+            Vector3 origPos = tr.position;
+            for (int i = 0; i < count; i++)
+            {
+                float u = i / (float)count;
+                Vector2 p = Vector2.Lerp(from, to, u);
+                tr.position = new Vector3(p.x, p.y, origPos.z);
+                ctrl.SpawnGhostTrail(AresGhostColor);
+            }
+            tr.position = origPos;
+        }
+
+        private void StepDash(float dt)
+        {
+            dashTimer += dt;
+            float u = Mathf.Clamp01(dashTimer / DashDuration);
+            Vector2 p = Vector2.Lerp(dashStartPos, dashStopPos, u);
+
+            var rb = combat.Avatar != null ? combat.Avatar.Body : null;
+            if (rb != null)
+            {
+                rb.position = p;
+                rb.linearVelocity = Vector2.zero;
+            }
+            if (combat.Avatar != null)
+            {
+                var tr = combat.Avatar.transform;
+                tr.position = new Vector3(p.x, p.y, tr.position.z);
+            }
+
+            if (u >= 1f)
+            {
+                Vector2 pullCenter = dashTargetPos;
+                EndDash();
+                PullNearbyArrowsAt(pullCenter);
+            }
+        }
+
+        private void EndDash()
+        {
+            if (!dashing) return;
+            dashing = false;
+            if (playerCollider != null)
+            {
+                playerCollider.enabled = savedColliderEnabled;
+                playerCollider = null;
+            }
+            var ctrl = combat.Avatar != null ? combat.Avatar.Controller : null;
+            if (ctrl != null) ctrl.SetExternalDash(false);
+            var rb = combat.Avatar != null ? combat.Avatar.Body : null;
+            if (rb != null) rb.linearVelocity *= 0.25f;
+        }
+
+        private void PullNearbyArrowsAt(Vector2 center)
+        {
+            scratch.Clear();
+            foreach (var a in combat.Bodies)
+            {
+                if (a == null || !a.IsOnField) continue;
+                if (a == targetArrow || Vector2.Distance(a.transform.position, center) <= AreaPullRadius)
+                    scratch.Add(a);
+            }
+
+            if (scratch.Count > 0)
+            {
                 var pulling = new List<ArrowBody>(scratch);
-                combat.Log($"뽑기: {enemy.DisplayName}에게서 {pulling.Count}발");
                 foreach (var a in pulling)
                 {
-                    if (!enemy.IsAlive) break;
-                    HitResolver.Resolve(combat, a, enemy, null, a.transform.position, HitSource.Pull);
-                    RetriggerTotal++;
+                    if (a.State == ArrowState.Stuck && a.StuckEnemy != null && a.StuckEnemy.IsAlive)
+                    {
+                        HitResolver.Resolve(combat, a, a.StuckEnemy, null, a.transform.position, HitSource.Pull);
+                        RetriggerTotal++;
+                    }
                 }
                 foreach (var a in pulling)
                 {
                     if (combat.ShouldConsumeNow(a)) { combat.ConsumeNow(a); continue; }
-                    if (combat.TryRecover(a, "뽑기")) PulledTotal++;
+                    if (combat.TryRecover(a, "아레스 뽑기")) PulledTotal++;
                 }
-                return; // 한 프레임에 한 적만 (같은 프레임 회수 = 동시 회수 묶음)
+                combat.Log($"아레스 뽑기: {pulling.Count}발 회수");
             }
+
+            Fx.AresPullSlashAndFlash(center);
+            Sfx.Play("aresSlash", 0.85f, 1f);
+            targetArrow = null;
         }
 
-        public override string StatusText() => $"박힌 화살에 다가가 뽑기 (뽑은 화살 {PulledTotal}, 재적중 {RetriggerTotal})";
+        public override string StatusText() => $"[우클릭] 멈춘 화살로 돌진해 주변 회수 (회수 {PulledTotal}, 재적중 {RetriggerTotal})";
     }
 
     /// <summary>데메테르 — 수확: R 클릭 시 마우스 방향 부채꼴에 낫, R 0.5초 차징 시 3초간 날아가는 낫 투척(쿨타임 3초).</summary>

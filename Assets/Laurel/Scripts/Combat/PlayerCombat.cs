@@ -15,6 +15,7 @@ namespace Laurel
         public bool fireDown, fireHeld, fireUp;
         public bool recallDown, recallHeld, recallUp;
         public bool discardDown;
+        public bool rightClickDown;
         public bool bombDown;
     }
 
@@ -272,7 +273,7 @@ namespace Laurel
             Launcher.Tick(input, dt);
             Retriever.Tick(input, dt);
             EquippedItem?.Tick(dt);
-            if (input.discardDown) Discard();
+            if (input.discardDown && !(Retriever is AresPull && input.rightClickDown)) Discard();
             if (input.bombDown && EquippedItem != null) EquippedItem.TryUse(this, input.aimWorld);
             TickPebbles(dt);
 
@@ -306,7 +307,8 @@ namespace Laurel
                 input.fireDown = m.leftButton.wasPressedThisFrame;
                 input.fireHeld = m.leftButton.isPressed;
                 input.fireUp = m.leftButton.wasReleasedThisFrame;
-                input.discardDown = m.rightButton.wasPressedThisFrame;
+                input.rightClickDown = m.rightButton.wasPressedThisFrame;
+                input.discardDown = input.rightClickDown;
             }
             if (k != null)
             {

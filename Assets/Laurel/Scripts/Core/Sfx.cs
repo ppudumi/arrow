@@ -158,6 +158,18 @@ namespace Laurel
             clips["enemyshot"] = SynthFiltered(sr, 0.16f, (t, n) =>
                 (Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(260f, 90f, t / 0.16f)) * 0.45f + n * 0.35f) * Mathf.Exp(-t * 18f), lowpassHz: 2000f);
 
+            // 대시 / 급강하
+            clips["dash"] = SynthFiltered(sr, 0.14f, (t, n) =>
+                n * Mathf.Sin(Mathf.Clamp01(t / 0.14f) * Mathf.PI) * 0.55f, lowpassHz: 2200f);
+
+            // 아레스 돌진
+            clips["aresDash"] = SynthFiltered(sr, 0.14f, (t, n) =>
+                n * Mathf.Exp(-t * 24f) * 0.6f, lowpassHz: 3200f);
+
+            // 아레스 X자 뽑기 베기
+            clips["aresSlash"] = SynthFiltered(sr, 0.22f, (t, n) =>
+                (Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(420f, 120f, t / 0.22f)) * 0.45f + n * 0.55f) * Mathf.Exp(-t * 16f), lowpassHz: 3600f);
+
             // Assets/Resources/Sfx/{id} 에 실제 음원 파일이 있으면 우선 적용
             var keys = new List<string>(clips.Keys);
             foreach (var key in keys)

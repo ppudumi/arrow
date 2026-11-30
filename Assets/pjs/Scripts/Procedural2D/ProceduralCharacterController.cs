@@ -201,6 +201,8 @@ namespace Procedural2D
         private Vector2 squashScale = Vector2.one;
         private float jumpStretchTimer = 0f;
         private bool isDiving = false;
+        private bool isExternalDash = false;
+        private float externalDashStretchTimer = 0f;
         private float diveLandTimer = 0f;
         private float nextDiveGhostTime = 0f;
         private const float diveSpeed = 36f;
@@ -347,7 +349,7 @@ namespace Procedural2D
 
         private void FixedUpdate()
         {
-            if (rb == null || isDashing || isClimbing) return;
+            if (rb == null || isDashing || isClimbing || isExternalDash) return;
 
             float dt = Time.fixedDeltaTime;
             Vector2 vel = rb.linearVelocity;
@@ -705,6 +707,7 @@ namespace Procedural2D
             float dt = Time.deltaTime;
             if (jumpStretchTimer > 0f) jumpStretchTimer = Mathf.Max(0f, jumpStretchTimer - dt);
             if (diveLandTimer > 0f) diveLandTimer = Mathf.Max(0f, diveLandTimer - dt);
+            if (externalDashStretchTimer > 0f) externalDashStretchTimer = Mathf.Max(0f, externalDashStretchTimer - dt);
 
             Vector2 target = Vector2.one;
             float speed = 12f;
@@ -723,13 +726,19 @@ namespace Procedural2D
                 target = new Vector2(0.86f, 1.18f);
                 speed = 22f;
             }
-            else if (isDashing)
+            else if (isDashing || isExternalDash || externalDashStretchTimer > 0f)
             {
                 target = new Vector2(1.36f, 0.72f);
                 speed = 24f;
             }
 
             squashScale = Vector2.Lerp(squashScale, target, 1f - Mathf.Exp(-speed * dt));
+            ApplyVisualScale();
+        }
+
+        private void ApplyVisualScale()
+        {
+            if (visualTransform == null) return;
             float sign = visualTransform.localScale.x < 0f ? -1f : 1f;
             visualTransform.localScale = new Vector3(
                 sign * baseVisualScale.x * squashScale.x,
@@ -741,7 +750,18 @@ namespace Procedural2D
         private SpriteRenderer[] cachedGhostSourceRenderers;
         private int cachedGhostChildCount = -1;
 
-        private void SpawnGhostTrail(Color? colorOverride = null)
+        public void SetExternalDash(bool active)
+        {
+            isExternalDash = active;
+            if (active)
+            {
+                externalDashStretchTimer = 0.08f;
+                squashScale = new Vector2(1.36f, 0.72f);
+                ApplyVisualScale();
+            }
+        }
+
+        public void SpawnGhostTrail(Color? colorOverride = null)
         {
             if (visualTransform == null) return;
             Color col = colorOverride ?? ghostColor;

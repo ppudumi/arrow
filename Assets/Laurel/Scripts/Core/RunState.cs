@@ -111,7 +111,7 @@ namespace Laurel
             switch (s)
             {
                 case RetrievalStyle.Orpheus: return "R을 누르고 있으면 모든 화살이 5초에 걸쳐 돌아온다. 멀수록 빠르다.";
-                case RetrievalStyle.Ares: return "적에게 박힌 지 0.5초 지난 화살에 다가가면 모두 뽑으며 한 번 더 적중시킨다.";
+                case RetrievalStyle.Ares: return "우클릭 시 마우스와 가장 가까운 멈춘 화살로 돌진해 주변 화살을 모두 회수한다.";
                 case RetrievalStyle.Demeter: return "R로 낫을 휘둘러 공격력×2 피해를 주고 범위 안 화살을 거둔다.";
                 case RetrievalStyle.Hades: return "땅이나 적에 있는 화살이 저절로 5초에 걸쳐 돌아온다.";
                 case RetrievalStyle.Zeus: return "R로 커서 주변 화살을 즉시 부른다(6초). 화살 사이 적에게 번개.";

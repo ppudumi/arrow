@@ -551,7 +551,9 @@ namespace Laurel
         {
             Panel(slot, 0.86f);
             var style = G.Combat != null ? G.Combat.RetrievalType : RetrievalStyle.Orpheus;
-            string keyHint = (style == RetrievalStyle.Orpheus || style == RetrievalStyle.Demeter || style == RetrievalStyle.Zeus) ? "R" : "패시브";
+            string keyHint = style == RetrievalStyle.Ares
+                ? "우클릭"
+                : ((style == RetrievalStyle.Orpheus || style == RetrievalStyle.Demeter || style == RetrievalStyle.Zeus) ? "R" : "패시브");
             OutlinedText(new Rect(slot.x + 6f, slot.y + 3f, 52f, 18f), keyHint, hudMiniLeftStyle, new Color(0.75f, 0.92f, 1f));
             OutlinedText(new Rect(slot.xMax - 54f, slot.y + 3f, 48f, 18f), "보조무기", hudMiniRightStyle, new Color(0.7f, 0.7f, 0.7f));
 

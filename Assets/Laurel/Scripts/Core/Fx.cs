@@ -105,33 +105,85 @@ namespace Laurel
             DirectionalDust(pos, Vector2.up, new Color(0.84f, 0.84f, 0.88f, 0.58f), 8, 120f, 3.6f, 0.32f, 0.48f, -1.5f);
         }
 
+        public const float KillStrikeRedPhase = 0.08f;
+        public const float KillStrikeBlackFadePhase = 0.12f;
+
         /// <summary>피격으로 적이 사망했을 때 맞은 방향으로 굵은 하얀 직선(0.2초 만에 빨개진 뒤 까매지며 소멸)을 생성한다.</summary>
         public static void KillStrikeLine(Vector2 center, Vector2 dir)
         {
             if (I == null) return;
+            SpawnStrikeLine(center, dir, 40f, 40f, 0.26f, 0.22f, 0.03f, Color.white);
+        }
+
+        /// <summary>아레스 뽑기: 뽑는 지점에 번쩍임과 X자 빨간 살해 이펙트(처치 직선과 동일 지속시간)를 생성한다.</summary>
+        public static void AresPullSlashAndFlash(Vector2 pos)
+        {
+            if (I == null) return;
+            // 뽑을 때 번쩍임
+            Burst(pos, new Color(1f, 0.96f, 0.88f, 1f), 14, 10f, 0.34f, 0.20f, 3f);
+            Burst(pos, new Color(1f, 0.22f, 0.16f, 0.95f), 10, 7.5f, 0.26f, 0.24f, 5f);
+            WaveRing(pos, 1.5f, 0.18f, new Color(1f, 0.35f, 0.25f, 0.95f));
+            CameraRig.Shake(0.14f);
+
+            // X자 빨간 살해 이펙트 (처치 직선과 동일한 지속시간 상수 사용)
+            float tilt = Random.Range(-0.14f, 0.14f);
+            Vector2 d1 = new Vector2(Mathf.Cos(0.785398f + tilt), Mathf.Sin(0.785398f + tilt));
+            Vector2 d2 = new Vector2(Mathf.Cos(-0.785398f + tilt), Mathf.Sin(-0.785398f + tilt));
+            Color redStart = new Color(1f, 0.14f, 0.12f, 1f);
+            SpawnStrikeLine(pos, d1, 2.8f, 2.8f, 0.36f, 0.28f, 0.04f, redStart, true);
+            SpawnStrikeLine(pos, d2, 2.8f, 2.8f, 0.36f, 0.28f, 0.04f, redStart, true);
+        }
+
+        private static readonly AnimationCurve TaperedLineCurve = new AnimationCurve(
+            new Keyframe(0f, 0f, 0f, 3.2f),
+            new Keyframe(0.5f, 1f, 0f, 0f),
+            new Keyframe(1f, 0f, -3.2f, 0f)
+        );
+
+        private static void SpawnStrikeLine(Vector2 center, Vector2 dir, float backLen, float frontLen, float w0, float w1, float w2, Color startColor, bool tapered = false)
+        {
             Vector2 d = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
             var go = new GameObject("KillStrikeLine");
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = true;
-            lr.positionCount = 2;
-            lr.SetPosition(0, (Vector3)(center - d * 40f));
-            lr.SetPosition(1, (Vector3)(center + d * 40f));
+            if (tapered)
+            {
+                lr.positionCount = 3;
+                lr.SetPosition(0, (Vector3)(center - d * backLen));
+                lr.SetPosition(1, (Vector3)center);
+                lr.SetPosition(2, (Vector3)(center + d * frontLen));
+                lr.numCapVertices = 0;
+                lr.widthCurve = TaperedLineCurve;
+                lr.widthMultiplier = w0;
+            }
+            else
+            {
+                lr.positionCount = 2;
+                lr.SetPosition(0, (Vector3)(center - d * backLen));
+                lr.SetPosition(1, (Vector3)(center + d * frontLen));
+                lr.numCapVertices = 2;
+                lr.startWidth = w0;
+                lr.endWidth = w0;
+            }
             lr.sharedMaterial = GetSharedLineMat();
             lr.sortingOrder = 70;
-            lr.numCapVertices = 2;
-            lr.startWidth = 0.26f;
-            lr.endWidth = 0.26f;
-            lr.startColor = Color.white;
-            lr.endColor = Color.white;
-            go.AddComponent<KillStrikeLineAnim>();
+            lr.startColor = startColor;
+            lr.endColor = startColor;
+            go.AddComponent<KillStrikeLineAnim>().Init(w0, w1, w2, startColor, tapered);
         }
 
         private class KillStrikeLineAnim : MonoBehaviour
         {
             private LineRenderer lr;
             private float elapsed;
-            private const float RedPhase = 0.08f;
-            private const float BlackFadePhase = 0.12f;
+            private float w0 = 0.26f, w1 = 0.22f, w2 = 0.03f;
+            private Color startColor = Color.white;
+            private bool tapered;
+
+            public void Init(float width0, float width1, float width2, Color start, bool isTapered)
+            {
+                w0 = width0; w1 = width1; w2 = width2; startColor = start; tapered = isTapered;
+            }
 
             private void Awake() => lr = GetComponent<LineRenderer>();
 
@@ -141,23 +193,30 @@ namespace Laurel
                 elapsed += Time.deltaTime;
                 Color c;
                 float w;
-                if (elapsed <= RedPhase)
+                if (elapsed <= KillStrikeRedPhase)
                 {
-                    float u = elapsed / RedPhase;
-                    c = Color.Lerp(Color.white, new Color(0.95f, 0.08f, 0.08f, 1f), u);
-                    w = Mathf.Lerp(0.26f, 0.22f, u);
+                    float u = elapsed / KillStrikeRedPhase;
+                    c = Color.Lerp(startColor, new Color(0.95f, 0.08f, 0.08f, 1f), u);
+                    w = Mathf.Lerp(w0, w1, u);
                 }
                 else
                 {
-                    float u = Mathf.Clamp01((elapsed - RedPhase) / BlackFadePhase);
+                    float u = Mathf.Clamp01((elapsed - KillStrikeRedPhase) / KillStrikeBlackFadePhase);
                     c = Color.Lerp(new Color(0.95f, 0.08f, 0.08f, 1f), new Color(0.02f, 0.01f, 0.01f, 0f), u);
-                    w = Mathf.Lerp(0.22f, 0.03f, u);
+                    w = Mathf.Lerp(w1, w2, u);
                     if (u >= 1f) { Destroy(gameObject); return; }
                 }
                 lr.startColor = c;
                 lr.endColor = c;
-                lr.startWidth = w;
-                lr.endWidth = w;
+                if (tapered)
+                {
+                    lr.widthMultiplier = w;
+                }
+                else
+                {
+                    lr.startWidth = w;
+                    lr.endWidth = w;
+                }
             }
         }
 
@@ -208,7 +267,7 @@ namespace Laurel
         }
 
         private static Material sharedLineMat;
-        private static Material GetSharedLineMat() => sharedLineMat != null ? sharedLineMat : (sharedLineMat = new Material(Shader.Find("Sprites/Default")));
+        public static Material GetSharedLineMat() => sharedLineMat != null ? sharedLineMat : (sharedLineMat = new Material(Shader.Find("Sprites/Default")));
 
         /// <summary>중심에서 바깥으로 퍼지며 사라지는 원형 파동 이펙트를 생성합니다.</summary>
         public static void WaveRing(Vector2 center, float scaleMul = 1f, float duration = 0.45f, Color? color = null)
