@@ -20,13 +20,14 @@ namespace Laurel
         private const float HoverRange = 0.85f;
         private const float GroundArrowPlayerRange = 2.8f;
 
-        private enum PedestalKind { Retrieval, Quiver, Arrow, EmptyRelic }
+        private enum PedestalKind { Retrieval, Quiver, Launch, Arrow, EmptyRelic }
 
         private class Pedestal
         {
             public PedestalKind kind;
             public RetrievalStyle retrieval;
             public QuiverType quiver;
+            public LaunchStyle launch;
             public int arrowCode;
             public Vector3 worldPos;
             public SpriteRenderer iconSr;
@@ -42,6 +43,7 @@ namespace Laurel
         private GUIStyle promptTitleStyle, promptSubStyle, promptDescStyle, promptHintStyle;
         private Texture2D parchmentTex;
         private static Sprite arrowDisplaySprite;
+        private static Sprite bowDisplaySprite;
 
         public static void SpawnInScene(Room room)
         {
@@ -52,7 +54,7 @@ namespace Laurel
             mgr.Init(room, false);
         }
 
-        /// <summary>로비 씬용: 화살통 3종과 회수 방식(보조무기) 진열대만 배치한다.</summary>
+        /// <summary>로비 씬용: 화살통 3종, 회수 방식(보조무기), 발사 방식(2층) 진열대를 배치한다.</summary>
         public static void SpawnLobbyInScene(Room room)
         {
             if (room == null) return;
@@ -95,6 +97,58 @@ namespace Laurel
             tex.filterMode = FilterMode.Point;
             float ppu = Mathf.Max(64f, Mathf.Max(tex.width, tex.height) * 1.15f);
             return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+        }
+
+        private static string LaunchResourcePath(LaunchStyle s)
+        {
+            switch (s)
+            {
+                case LaunchStyle.Hermes: return "LaurelFx/launch-hermes";
+                case LaunchStyle.Athena: return "LaurelFx/launch-athena";
+                case LaunchStyle.Odysseus: return "LaurelFx/launch-odysseus";
+                case LaunchStyle.Ares: return "LaurelFx/launch-ares";
+                default: return "LaurelFx/launch-apollo";
+            }
+        }
+
+        private static Color LaunchTint(LaunchStyle s)
+        {
+            switch (s)
+            {
+                case LaunchStyle.Hermes: return new Color(0.45f, 0.90f, 1.00f, 1f);
+                case LaunchStyle.Athena: return new Color(0.72f, 0.82f, 1.00f, 1f);
+                case LaunchStyle.Odysseus: return new Color(0.95f, 0.68f, 0.35f, 1f);
+                case LaunchStyle.Ares: return new Color(1.00f, 0.35f, 0.30f, 1f);
+                default: return new Color(1.00f, 0.84f, 0.28f, 1f);
+            }
+        }
+
+        private static Sprite GetBowDisplaySprite()
+        {
+            if (bowDisplaySprite != null) return bowDisplaySprite;
+            const int size = 24;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dy = (y - 11.5f) / 9.5f;
+                    float bowX = 6f + 9f * (1f - dy * dy);
+                    bool bow = Mathf.Abs(dy) <= 1f && Mathf.Abs(x - bowX) <= 1.25f;
+                    bool stringLine = Mathf.Abs(dy) <= 0.92f && Mathf.Abs(x - 6f) <= 0.6f;
+                    bool arrowShaft = Mathf.Abs(y - 11.5f) <= 0.7f && x >= 6 && x <= 20;
+                    bool arrowTip = x >= 19 && x <= 22 && Mathf.Abs(y - 11.5f) <= (23 - x) * 0.65f;
+                    if (bow || arrowTip) px[y * size + x] = new Color32(255, 255, 255, 255);
+                    else if (arrowShaft) px[y * size + x] = new Color32(235, 225, 200, 255);
+                    else if (stringLine) px[y * size + x] = new Color32(210, 210, 210, 210);
+                    else px[y * size + x] = new Color32(0, 0, 0, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            bowDisplaySprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 28f, 0, SpriteMeshType.FullRect);
+            return bowDisplaySprite;
         }
 
         private static Sprite GetArrowDisplaySprite()
@@ -142,6 +196,10 @@ namespace Laurel
                 var quiverAnchor = FindAnchor("quiver_pos", "화살통 위치", "화살통위치");
                 Vector3 quiverOrigin = quiverAnchor != null ? quiverAnchor.position : new Vector3(r.InnerBounds.xMin + 1.8f, r.InnerBounds.yMin, 0f);
                 SpawnQuiverRack(quiverOrigin);
+
+                var launchAnchor = FindAnchor("launch_pos", "발사방식 위치", "발사방식위치", "주무기위치", "주무기 위치");
+                Vector3 launchOrigin = launchAnchor != null ? launchAnchor.position : new Vector3(-3.4f, 0.8f, 0f);
+                SpawnLaunchRack(launchOrigin);
                 return;
             }
 
@@ -179,6 +237,21 @@ namespace Laurel
             {
                 var pos = new Vector3(origin.x + i * spacing, origin.y, 0f);
                 CreatePedestal(PedestalKind.Quiver, RetrievalStyle.Basic, all[i], 0, pos, LoadIconSprite(QuiverStats.ResourcePath(all[i])), Color.white);
+            }
+        }
+
+        private void SpawnLaunchRack(Vector3 origin)
+        {
+            var all = StyleNames.AllLaunch;
+            float spacing = 1.70f;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var s = all[i];
+                var pos = new Vector3(origin.x + i * spacing, origin.y, 0f);
+                var sprite = LoadIconSprite(LaunchResourcePath(s));
+                Color tint = sprite != null ? Color.white : LaunchTint(s);
+                if (sprite == null) sprite = GetBowDisplaySprite();
+                CreatePedestal(PedestalKind.Launch, RetrievalStyle.Basic, QuiverType.Basic, 0, pos, sprite, tint, s);
             }
         }
 
@@ -220,9 +293,9 @@ namespace Laurel
             }
         }
 
-        private void CreatePedestal(PedestalKind kind, RetrievalStyle rStyle, QuiverType qType, int arrowCode, Vector3 pos, Sprite sprite, Color tint)
+        private void CreatePedestal(PedestalKind kind, RetrievalStyle rStyle, QuiverType qType, int arrowCode, Vector3 pos, Sprite sprite, Color tint, LaunchStyle lStyle = LaunchStyle.Apollo)
         {
-            var go = new GameObject($"Display_{kind}_{rStyle}_{qType}_{arrowCode}");
+            var go = new GameObject($"Display_{kind}_{rStyle}_{qType}_{lStyle}_{arrowCode}");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(pos.x, pos.y, -0.04f);
 
@@ -261,6 +334,7 @@ namespace Laurel
                 kind = kind,
                 retrieval = rStyle,
                 quiver = qType,
+                launch = lStyle,
                 arrowCode = arrowCode,
                 worldPos = pos,
                 iconSr = iconSr,
@@ -275,6 +349,7 @@ namespace Laurel
             if (g == null) return false;
             if (p.kind == PedestalKind.Quiver) return g.CurrentQuiver == p.quiver;
             if (p.kind == PedestalKind.Retrieval) return g.Combat != null && g.Combat.RetrievalType == p.retrieval;
+            if (p.kind == PedestalKind.Launch) return g.Combat != null && g.Combat.LaunchType == p.launch;
             return false;
         }
 
@@ -363,6 +438,17 @@ namespace Laurel
                 g.SelectRetrieval(p.retrieval);
                 g.ShowToast($"{StyleNames.Retrieval(p.retrieval)} 장착");
             }
+            else if (p.kind == PedestalKind.Launch)
+            {
+                if (lobbyMode && g.Profile != null && !g.Profile.StyleUnlocked("launch", p.launch.ToString()))
+                {
+                    Sfx.Play("empty");
+                    g.ShowToast($"{StyleNames.Launch(p.launch)} — 넥타르 강화에서 해금하세요");
+                    return;
+                }
+                g.SelectLaunch(p.launch);
+                g.ShowToast($"{StyleNames.Launch(p.launch)} 장착");
+            }
             else if (p.kind == PedestalKind.Arrow)
             {
                 if (g.Combat == null || !g.Combat.HasQuiverSpace)
@@ -419,6 +505,15 @@ namespace Laurel
                     title = StyleNames.Retrieval(nearestAvailable.retrieval);
                     sub = unlocked ? "회수 방식" : "잠김";
                     desc = unlocked ? StyleNames.RetrievalDesc(nearestAvailable.retrieval) : "로비 넥타르 강화에서 해금할 수 있습니다";
+                    hint = unlocked ? "[F] 선택" : "해금 필요";
+                }
+                else if (nearestAvailable.kind == PedestalKind.Launch)
+                {
+                    bool unlocked = !lobbyMode || GameRoot.I.Profile == null || GameRoot.I.Profile.StyleUnlocked("launch", nearestAvailable.launch.ToString());
+                    available = unlocked;
+                    title = StyleNames.Launch(nearestAvailable.launch);
+                    sub = unlocked ? "발사 방식" : "잠김";
+                    desc = unlocked ? StyleNames.LaunchDesc(nearestAvailable.launch) : "로비 넥타르 강화에서 해금할 수 있습니다";
                     hint = unlocked ? "[F] 선택" : "해금 필요";
                 }
                 else

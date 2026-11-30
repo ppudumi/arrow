@@ -384,15 +384,18 @@ namespace Laurel
             SetState(GameState.Title);
         }
 
-        /// <summary>발표 시연용 블리츠 프로필: 모든 회수 방식 · 트리플점프 · 대쉬(공격) 해금, 세이브 미사용</summary>
+        /// <summary>발표 시연용 블리츠 프로필: 모든 발사/회수 방식 · 스킬 · 보스 해금 자격 개방, 세이브 미사용</summary>
         public static Profile MakeBlitzProfile()
         {
-            var p = new Profile { tutorialDone = true, lobbyIntroSeen = true, nectar = 99 };
+            var p = new Profile
+            {
+                tutorialDone = true,
+                lobbyIntroSeen = true,
+                nectar = 99,
+                bossesDefeated = new List<int> { 1, 2, 3 }
+            };
             foreach (var n in DB.NectarNodes)
-                if (n.kind == "retrieval") p.SetLevel(n.id, 1);
-            p.SetLevel("double_jump", 1);
-            p.SetLevel("triple_jump", 1);
-            p.SetLevel("dash", 1);
+                if (n.kind == "launch" || n.kind == "retrieval" || n.kind == "skill") p.SetLevel(n.id, 1);
             return p;
         }
 

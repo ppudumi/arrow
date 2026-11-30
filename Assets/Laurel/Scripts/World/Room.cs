@@ -281,7 +281,7 @@ namespace Laurel
                 // 로비: 제단과 단상
                 Platform(new Vector2(-8f, -3.5f), 5f, theme);
                 Platform(new Vector2(8f, -3.5f), 5f, theme);
-                Platform(new Vector2(0f, 0.5f), 6f, theme);
+                Platform(new Vector2(0f, 0.5f), 10f, theme);
                 Art.Quad(transform, "Altar", Art.Square, theme.accent.WithAlpha(0.8f), new Vector2(2.2f, 1.4f), -5, new Vector3(0, -hh + 0.7f, 0));
                 Art.Quad(transform, "Flame", Art.Soft, new Color(1f, 0.75f, 0.3f, 0.9f), new Vector2(2.2f, 2.6f), -4, new Vector3(0, -hh + 2.3f, 0));
                 for (int i = -2; i <= 2; i++)
