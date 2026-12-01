@@ -40,10 +40,29 @@ namespace Laurel
         private GameObject portalGo;
         private SpriteRenderer portalGlow;
         private Vector3 portalPos;
+        private class ArrowDropItem
+        {
+            public ArrowDef arrow;
+            public GameObject go;
+            public Vector3 pos;
+            public bool landed;
+        }
+
+        private readonly List<ArrowDropItem> droppedArrows = new List<ArrowDropItem>();
+
+        private void ClearDroppedArrows()
+        {
+            for (int i = 0; i < droppedArrows.Count; i++)
+                if (droppedArrows[i].go != null) Destroy(droppedArrows[i].go);
+            droppedArrows.Clear();
+        }
+
         private GameObject arrowChestGo;
+        private Transform arrowChestSunburst;
         private Vector3 arrowChestPos;
         private bool arrowChestAvailable;
         private GameObject relicChestGo;
+        private Transform relicChestSunburst;
         private Vector3 relicChestPos;
         private bool relicChestAvailable;
         private RewardData cachedArrowReward;
@@ -277,12 +296,14 @@ namespace Laurel
                 Art.Quad(arrowChestGo.transform, "Base", Art.Square, new Color32(0x5A, 0x38, 0x18, 0xFF), new Vector2(1.05f, 0.72f), 12, new Vector3(0f, 0.36f, 0f));
                 Art.Quad(arrowChestGo.transform, "Trim", Art.Square, new Color32(0xE8, 0xB8, 0x42, 0xFF), new Vector2(1.12f, 0.16f), 13, new Vector3(0f, 0.64f, 0f));
                 Art.Quad(arrowChestGo.transform, "Glow", Art.Soft, new Color(1f, 0.86f, 0.32f, 0.85f), new Vector2(1.5f, 1.3f), 11, new Vector3(0f, 0.45f, 0f));
+                arrowChestSunburst = AttachChestSunburst(arrowChestGo.transform, new Color(1f, 0.90f, 0.25f, 0.88f));
             }
             arrowChestPos = new Vector3(p.x - 2.3f, p.y, -0.05f);
             arrowChestGo.transform.position = arrowChestPos;
             arrowChestGo.SetActive(false);
             arrowChestAvailable = false;
             cachedArrowReward = null;
+            ClearDroppedArrows();
 
             if (relicChestGo == null)
             {
@@ -290,6 +311,7 @@ namespace Laurel
                 Art.Quad(relicChestGo.transform, "Base", Art.Square, new Color32(0x3E, 0x24, 0x5A, 0xFF), new Vector2(1.05f, 0.72f), 12, new Vector3(0f, 0.36f, 0f));
                 Art.Quad(relicChestGo.transform, "Trim", Art.Square, new Color32(0xD4, 0x8C, 0xFF, 0xFF), new Vector2(1.12f, 0.16f), 13, new Vector3(0f, 0.64f, 0f));
                 Art.Quad(relicChestGo.transform, "Glow", Art.Soft, new Color(0.82f, 0.55f, 1f, 0.85f), new Vector2(1.5f, 1.3f), 11, new Vector3(0f, 0.45f, 0f));
+                relicChestSunburst = AttachChestSunburst(relicChestGo.transform, new Color(1f, 0.90f, 0.25f, 0.85f));
             }
             relicChestPos = new Vector3(p.x - 4.1f, p.y, -0.05f);
             relicChestGo.transform.position = relicChestPos;
@@ -629,27 +651,262 @@ namespace Laurel
             }
         }
 
+        private static Sprite s_sunburstSprite;
+
+        private static Transform AttachChestSunburst(Transform parent, Color tint)
+        {
+            if (s_sunburstSprite == null)
+            {
+                s_sunburstSprite = Resources.Load<Sprite>("LaurelFx/sunburst_aura");
+                if (s_sunburstSprite == null)
+                {
+                    var tex = Resources.Load<Texture2D>("LaurelFx/sunburst_aura");
+                    if (tex != null)
+                        s_sunburstSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 40f);
+                }
+            }
+            if (s_sunburstSprite == null) return null;
+            var go = new GameObject("Sunburst");
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+            go.transform.localScale = Vector3.one * 2.4f;
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = s_sunburstSprite;
+            sr.color = tint;
+            sr.sortingOrder = 10;
+            return go.transform;
+        }
+
         private void OpenArrowChest()
         {
             if (!arrowChestAvailable || root == null || root.Run == null || CurrentNode == null) return;
+            arrowChestAvailable = false;
+            if (arrowChestGo != null) arrowChestGo.SetActive(false);
             PlayGoldenChestOpenFx(arrowChestPos);
-            if (cachedArrowReward == null)
+            Sfx.Play("chest_open", 0.75f);
+
+            var rng = new System.Random(CurrentNode.seed ^ 0x51A9E1);
+            var choices = Loot.ArrowChoices(rng, 1, DB.Balance.economy.rewardArrowChoices);
+            ClearDroppedArrows();
+
+            float[] xOffsets = { -1.6f, 0f, 1.6f };
+            Vector3 startPos = arrowChestPos + Vector3.up * 0.6f;
+
+            // 보상 골드 동전도 함께 튀어나옴
+            for (int g = 0; g < 6; g++)
+                DropTable.SpawnItem(startPos, DropItemType.Gold, UnityEngine.Random.Range(3, 6));
+            for (int i = 0; i < choices.Count; i++)
             {
-                var rng = new System.Random(CurrentNode.seed ^ 0x51A9E1);
-                cachedArrowReward = new RewardData
-                {
-                    title = "화살 상자 — 하나를 선택하세요 (Esc 취소)",
-                    arrows = Loot.ArrowChoices(rng, 1, DB.Balance.economy.rewardArrowChoices),
-                    relicTaken = true
-                };
+                var def = choices[i];
+                float off = i < xOffsets.Length ? xOffsets[i] : (i - 1) * 1.6f;
+                Vector3 groundPos = FindGroundPosNear(arrowChestPos.x + off, arrowChestPos.y);
+                Vector3 targetPos = new Vector3(groundPos.x, groundPos.y + 0.45f, -0.06f);
+
+                var go = new GameObject($"ArrowDrop_{def.name}");
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = Art.ArrowSprite != null ? Art.ArrowSprite : Art.Diamond;
+                sr.color = (def.code == 0 || def.code == 1) ? Color.white : Color.Lerp(Color.white, def.tint, 0.75f);
+                sr.sortingOrder = 14;
+                go.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+                go.transform.localScale = Art.ArrowSprite != null ? Vector3.one * 1.45f : new Vector3(0.8f, 0.35f, 1f);
+
+                Color rCol = DB.RarityColors[Mathf.Clamp(def.rarity, 0, DB.RarityColors.Length - 1)];
+                Art.Quad(go.transform, "Glow", Art.Soft, new Color(rCol.r, rCol.g, rCol.b, 0.75f), new Vector2(1.2f, 1.2f), 13, Vector3.zero);
+
+                var item = new ArrowDropItem { arrow = def, go = go, pos = targetPos, landed = false };
+                droppedArrows.Add(item);
+                StartCoroutine(DropArrowArcRoutine(item, startPos, targetPos, rCol));
             }
-            root.OpenStage1Reward(cachedArrowReward);
+            root.ShowToast("화살이 떨어졌습니다! 가까이 가거나 마우스를 올려 확인 후 [W / F]로 선택하세요.");
+        }
+
+        private Vector3 FindGroundPosNear(float targetX, float refY)
+        {
+            float minX = 2.5f;
+            float maxX = mapGenerator != null && mapGenerator.Data != null ? mapGenerator.Data.width - 2.5f : targetX + 20f;
+            float cx = Mathf.Clamp(targetX, minX, maxX);
+            float[] startHeights = { refY + 3.5f, refY + 1.2f };
+            foreach (float sy in startHeights)
+            {
+                var origin = new Vector2(cx, sy);
+                if (Physics2D.OverlapPoint(origin, Layers.TerrainMask) != null) continue;
+                var hit = Physics2D.Raycast(origin, Vector2.down, 16f, Layers.TerrainMask);
+                if (hit.collider != null && hit.distance > 0.05f)
+                    return new Vector3(hit.point.x, hit.point.y, -0.06f);
+            }
+            return new Vector3(cx, refY, -0.06f);
+        }
+
+        private System.Collections.IEnumerator DropArrowArcRoutine(ArrowDropItem item, Vector3 startPos, Vector3 targetPos, Color fxCol)
+        {
+            const float dur = 0.42f;
+            float t = 0f;
+            while (t < dur && item.go != null)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float arc = Mathf.Sin(u * Mathf.PI) * 1.6f;
+                item.go.transform.position = Vector3.Lerp(startPos, targetPos, u) + Vector3.up * arc;
+                yield return null;
+            }
+            if (item.go != null)
+            {
+                item.go.transform.position = targetPos;
+                item.landed = true;
+                Sfx.Play("wood_drop", 0.65f, UnityEngine.Random.Range(0.92f, 1.12f));
+                Fx.WaveRing(targetPos, 0.7f, 0.25f, fxCol);
+            }
+        }
+
+        private ArrowDropItem FindActiveArrowDrop()
+        {
+            if (droppedArrows.Count == 0) return null;
+
+            // 1) 마우스 커서 호버 우선
+            if (Camera.main != null)
+            {
+#if ENABLE_INPUT_SYSTEM
+                var m = Mouse.current;
+                if (m != null)
+                {
+                    Vector2 sp = m.position.ReadValue();
+                    Vector3 wp = Camera.main.ScreenToWorldPoint(new Vector3(sp.x, sp.y, -Camera.main.transform.position.z));
+                    ArrowDropItem hovered = null;
+                    float bestHover = 0.95f;
+                    for (int i = 0; i < droppedArrows.Count; i++)
+                    {
+                        var d = droppedArrows[i];
+                        if (!d.landed || d.go == null) continue;
+                        float dist = Vector2.Distance(wp, d.pos);
+                        if (dist < bestHover) { bestHover = dist; hovered = d; }
+                    }
+                    if (hovered != null) return hovered;
+                }
+#endif
+            }
+
+            // 2) 플레이어 근접
+            if (root != null && root.PlayerGO != null)
+            {
+                Vector3 pPos = root.PlayerGO.transform.position + Vector3.up * 0.5f;
+                ArrowDropItem nearest = null;
+                float bestDist = 1.75f;
+                for (int i = 0; i < droppedArrows.Count; i++)
+                {
+                    var d = droppedArrows[i];
+                    if (!d.landed || d.go == null) continue;
+                    float dist = Vector2.Distance(pPos, d.pos);
+                    if (dist < bestDist) { bestDist = dist; nearest = d; }
+                }
+                return nearest;
+            }
+            return null;
+        }
+
+        private bool PickArrowDrop(ArrowDropItem item)
+        {
+            if (root == null || root.Run == null || item == null || item.arrow == null) return false;
+            if (root.Run.NonRelicCardCount >= DB.Balance.player.quiverMax)
+            {
+                root.ShowToast("화살통이 가득 찼습니다");
+                return false;
+            }
+            if (root.Combat != null && root.Combat.Active)
+            {
+                if (!root.Combat.AddNewArrow(item.arrow.code))
+                {
+                    root.ShowToast("화살통이 가득 찼습니다 (Tab 상태창에서 분해 가능)");
+                    return false;
+                }
+            }
+            else
+            {
+                root.Run.AddCard(item.arrow.code);
+            }
+
+            Sfx.Play("buy", 0.6f);
+            root.ShowToast($"{item.arrow.name} 획득 — 화살통 맨 뒤에 추가");
+            Fx.WaveRing(item.pos, 1.3f, 0.4f, new Color(1f, 0.88f, 0.35f, 1f));
+            Fx.Burst(item.pos, new Color(1f, 0.9f, 0.45f), 14, 5f, 0.18f, 0.35f);
+
+            for (int i = 0; i < droppedArrows.Count; i++)
+            {
+                var other = droppedArrows[i];
+                if (other != item && other.go != null)
+                    Fx.Burst(other.pos, new Color(0.7f, 0.7f, 0.7f, 0.8f), 6, 2.5f, 0.12f, 0.25f);
+            }
+            ClearDroppedArrows();
+            return true;
+        }
+
+        private void DrawArrowDropParchment(ArrowDropItem item)
+        {
+            if (item == null || item.arrow == null) return;
+            if (shopParchmentTex == null)
+                shopParchmentTex = Resources.Load<Texture2D>("LaurelUI/shop_parchment");
+
+            Vector3 sc = Camera.main.WorldToScreenPoint(item.pos + Vector3.up * 0.9f);
+            if (sc.z < 0f) return;
+
+            if (shopTitleStyle == null)
+            {
+                shopTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+                shopPriceStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                shopDescStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, alignment = TextAnchor.UpperCenter, wordWrap = true };
+                shopHintStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            }
+
+            const float pw = 250f;
+            const float ph = 310f;
+            float px = Mathf.Clamp(sc.x - pw * 0.5f, 12f, Screen.width - pw - 12f);
+            float py = Mathf.Clamp((Screen.height - sc.y) - ph, 12f, Screen.height - ph - 12f);
+
+            var oldCol = GUI.color;
+            GUI.color = Color.white;
+            if (shopParchmentTex != null)
+            {
+                GUI.DrawTexture(new Rect(px, py, pw, ph), shopParchmentTex, ScaleMode.StretchToFill);
+            }
+            else
+            {
+                GUI.color = new Color(0.90f, 0.82f, 0.64f, 0.96f);
+                GUI.DrawTexture(new Rect(px, py, pw, ph), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+            }
+
+            float tx = px + 38f;
+            float tw = pw - 76f;
+            var a = item.arrow;
+            Color rCol = DB.RarityColors[Mathf.Clamp(a.rarity, 0, DB.RarityColors.Length - 1)];
+
+            shopTitleStyle.normal.textColor = new Color(0.18f, 0.11f, 0.05f);
+            GUI.Label(new Rect(tx, py + 58f, tw, 36f), a.name, shopTitleStyle);
+
+            shopPriceStyle.normal.textColor = Color.Lerp(rCol, new Color(0.18f, 0.11f, 0.05f), 0.35f);
+            GUI.Label(new Rect(tx, py + 94f, tw, 24f), $"{a.grade} · 피해 {a.DamageLabel}", shopPriceStyle);
+
+            GUI.color = new Color(0.35f, 0.23f, 0.12f, 0.45f);
+            GUI.DrawTexture(new Rect(tx + 8f, py + 123f, tw - 16f, 2f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            string ability = string.IsNullOrEmpty(a.special) || a.special == "없음" ? "특수 능력 없음" : a.special;
+            string descText = $"{ability}\n\n활시위 {a.draw:0.##}초 · 무게 {a.weight:0.##}";
+            shopDescStyle.normal.textColor = new Color(0.24f, 0.16f, 0.09f);
+            GUI.Label(new Rect(tx, py + 132f, tw, 110f), descText, shopDescStyle);
+
+            bool hasSpace = root != null && root.Run != null && root.Run.NonRelicCardCount < DB.Balance.player.quiverMax
+                && (root.Combat == null || !root.Combat.Active || root.Combat.HasQuiverSpace);
+            shopHintStyle.normal.textColor = hasSpace ? new Color(0.28f, 0.16f, 0.05f) : new Color(0.65f, 0.16f, 0.13f);
+            GUI.Label(new Rect(tx, py + ph - 56f, tw, 28f), hasSpace ? "[W / F] 획득" : "[화살통 가득 참]", shopHintStyle);
+
+            GUI.color = oldCol;
         }
 
         private void OpenRelicChest()
         {
             if (!relicChestAvailable || root == null || root.Run == null || CurrentNode == null) return;
             PlayGoldenChestOpenFx(relicChestPos);
+            Sfx.Play("chest_open", 0.75f);
             if (cachedRelicReward == null)
             {
                 var rng = new System.Random(CurrentNode.seed ^ 0x7E11C);
@@ -1146,6 +1403,10 @@ namespace Laurel
                 float p = 0.78f + Mathf.Sin(Time.time * 4f) * 0.18f;
                 portalGlow.color = new Color(0.45f, 0.92f, 1f, p);
             }
+            if (arrowChestAvailable && arrowChestSunburst != null)
+                arrowChestSunburst.Rotate(0f, 0f, 22f * Time.deltaTime);
+            if (relicChestAvailable && relicChestSunburst != null)
+                relicChestSunburst.Rotate(0f, 0f, 22f * Time.deltaTime);
 
             if (bubbleTimer > 0f)
             {
@@ -1193,6 +1454,11 @@ namespace Laurel
                     {
                         ShowWagonBubble("나한테 말걸지 말고, 물건이나 사라..");
                     }
+                }
+                else if (!MapOpen && droppedArrows.Count > 0 && (k.wKey.wasPressedThisFrame || k.fKey.wasPressedThisFrame))
+                {
+                    var activeDrop = FindActiveArrowDrop();
+                    if (activeDrop != null) PickArrowDrop(activeDrop);
                 }
                 else if (!MapOpen && arrowChestAvailable && root != null && root.PlayerGO != null
                     && Vector2.Distance(root.PlayerGO.transform.position, arrowChestPos + Vector3.up * 0.5f) <= 2.1f
@@ -1264,6 +1530,15 @@ namespace Laurel
                     if (Vector2.Distance(root.PlayerGO.transform.position, rightWagonPos + Vector3.up * 0.5f) <= 3.0f)
                     {
                         DrawWorldPrompt(rightWagonPos + Vector3.up * 2.2f, "[F] 말 걸기");
+                        return;
+                    }
+                }
+                if (droppedArrows.Count > 0)
+                {
+                    var activeDrop = FindActiveArrowDrop();
+                    if (activeDrop != null)
+                    {
+                        DrawArrowDropParchment(activeDrop);
                         return;
                     }
                 }

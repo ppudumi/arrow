@@ -887,6 +887,89 @@ namespace Laurel
             return true;
         }
 
+        /// <summary>편성 UI에서 재정렬된 카드 순서대로 슬롯과 복귀 위치(homeSlot)를 동기화한다.</summary>
+        public void SyncCardOrder(IReadOnlyList<ArrowCard> orderedCards)
+        {
+            if (orderedCards == null || orderedCards.Count == 0) return;
+            var curArrow = slots.Count > 0 ? slots[Cursor] : null;
+
+            // uid -> ArrowBody 매핑 (장전된 슬롯 + 필드 화살 모두)
+            var byUid = new Dictionary<int, ArrowBody>();
+            foreach (var kv in homeSlot)
+                if (kv.Key != null && kv.Key.Card != null) byUid[kv.Key.Card.uid] = kv.Key;
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i] != null && slots[i].Card != null) byUid[slots[i].Card.uid] = slots[i];
+
+            var newSlots = new List<ArrowBody>(orderedCards.Count);
+            var used = new HashSet<ArrowBody>();
+            for (int i = 0; i < orderedCards.Count; i++)
+            {
+                var card = orderedCards[i];
+                if (card == null) continue;
+                if (byUid.TryGetValue(card.uid, out var body) && used.Add(body))
+                {
+                    bool isLoaded = slots.Contains(body);
+                    int idx = newSlots.Count;
+                    newSlots.Add(isLoaded ? body : null);
+                    homeSlot[body] = idx;
+                }
+            }
+
+            // 혹시 목록에 빠진 화살이 있으면 뒤에 보존
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var b = slots[i];
+                if (b != null && used.Add(b))
+                {
+                    homeSlot[b] = newSlots.Count;
+                    newSlots.Add(b);
+                }
+            }
+
+            slots.Clear();
+            slots.AddRange(newSlots);
+            RebuildOrder();
+            if (curArrow != null)
+            {
+                int newCur = slots.IndexOf(curArrow);
+                if (newCur >= 0) cursor = newCur;
+            }
+            if (order.Count > 0 && (Cursor >= slots.Count || slots[Cursor] == null))
+                cursor = FindNextNonNullSlot(0);
+        }
+
+        /// <summary>편성 UI에서 드래그 드롭으로 슬롯 위치를 변경할 때 사용한다.</summary>
+        public bool MoveSlot(int fromIdx, int toIdx)
+        {
+            if (fromIdx < 0 || fromIdx >= slots.Count || toIdx < 0 || toIdx >= slots.Count || fromIdx == toIdx)
+                return false;
+            var curArrow = slots[Cursor];
+            var moving = slots[fromIdx];
+            slots.RemoveAt(fromIdx);
+            slots.Insert(toIdx, moving);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                if (slots[i] != null) homeSlot[slots[i]] = i;
+            }
+            // 필드 나가 있는 화살들의 homeSlot 도 이동에 맞춰 보정
+            var keys = new List<ArrowBody>(homeSlot.Keys);
+            foreach (var k in keys)
+            {
+                if (slots.Contains(k)) continue;
+                int hs = homeSlot[k];
+                if (hs == fromIdx) homeSlot[k] = toIdx;
+                else if (fromIdx < toIdx && hs > fromIdx && hs <= toIdx) homeSlot[k] = hs - 1;
+                else if (fromIdx > toIdx && hs >= toIdx && hs < fromIdx) homeSlot[k] = hs + 1;
+            }
+            RebuildOrder();
+            if (curArrow != null)
+            {
+                int newCur = slots.IndexOf(curArrow);
+                if (newCur >= 0) cursor = newCur;
+            }
+            return true;
+        }
+
         public bool SendFrontToBack() => AdvanceCursor();
 
         public bool Remove(ArrowBody a)

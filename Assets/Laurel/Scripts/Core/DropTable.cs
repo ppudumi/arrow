@@ -174,6 +174,7 @@ namespace Laurel
                     next.y = groundY;
                     vel = Vector2.zero;
                     grounded = true;
+                    if (type == DropItemType.Gold) Sfx.Play("coin_drop", 0.35f, Random.Range(0.95f, 1.2f));
                 }
                 transform.position = next;
             }

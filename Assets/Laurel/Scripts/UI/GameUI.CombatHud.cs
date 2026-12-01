@@ -485,67 +485,40 @@ namespace Laurel
 
         private void DrawTopLeftOwnedArrows(PlayerCombat c, float startX, float startY)
         {
-            const float cellW = 36f, cellH = 42f, gapX = 5f, gapY = 6f;
-            const float arrowW = 38f, arrowH = 9f;
+            const float cellW = 32f, cellH = 76f, gapX = 4f, gapY = 10f;
+            const float pxScale = 2f, arrowH = 74f;
             const int perRow = 10;
-            int cap = Mathf.Max(1, c.MaxQuiverCapacity);
             var slots = c.Quiver != null ? c.Quiver.Slots : null;
             int slotCount = slots != null ? slots.Count : 0;
             int cursor = c.Quiver != null && c.Quiver.Count > 0 ? c.Quiver.Cursor : -1;
 
-            Matrix4x4 prevMatrix = GUI.matrix;
-            for (int i = 0; i < cap; i++)
+            for (int i = 0; i < slotCount; i++)
             {
-                int col = i % perRow;
-                int row = i / perRow;
-                float slotX = startX + col * (cellW + gapX);
-                float slotY = startY + row * (cellH + gapY);
-                bool isCursor = i == cursor;
-
-                // 화살통 최대 수용량만큼 검은 직사각형 슬롯 그리기 (현재 발사 칸은 금색 테두리 강조)
-                GUI.matrix = prevMatrix;
-                if (isCursor)
-                {
-                    Rect(new Rect(slotX - 2f, slotY - 2f, cellW + 4f, cellH + 4f), new Color(1f, 0.86f, 0.25f, 1f));
-                    Rect(new Rect(slotX, slotY, cellW, cellH), new Color(0.14f, 0.12f, 0.08f, 0.96f));
-                    var curSt = new GUIStyle(tiny) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter };
-                    OutlinedText(new Rect(slotX, slotY - 13f, cellW, 14f), "▼", curSt, new Color(1f, 0.88f, 0.30f));
-                }
-                else
-                {
-                    Rect(new Rect(slotX - 1f, slotY - 1f, cellW + 2f, cellH + 2f), new Color(0.22f, 0.2f, 0.18f, 0.85f));
-                    Rect(new Rect(slotX, slotY, cellW, cellH), new Color(0.05f, 0.05f, 0.06f, 0.92f));
-                }
-
-                if (i >= slotCount) continue;
                 var b = slots[i];
                 if (b == null || b.Card == null) continue;
 
-                var d = b.Card.Def;
-                float cx = slotX + cellW * 0.5f;
-                float cy = slotY + cellH * 0.5f;
-                Color baseCol = (d.code == 0 || d.code == 1) ? new Color(0.88f, 0.82f, 0.68f, 1f) : d.tint;
-                Color tipCol = Color.Lerp(baseCol, Color.white, 0.35f);
-                Color edgeCol = new Color(0.05f, 0.04f, 0.04f, 0.92f);
+                int col = i % perRow;
+                int row = i / perRow;
+                float slotX = startX + col * (cellW + gapX);
+                float slotY = startY + 12f + row * (cellH + gapY);
+                bool isCursor = i == cursor;
 
-                GUI.matrix = prevMatrix
-                    * Matrix4x4.TRS(new Vector3(cx, cy, 0f), Quaternion.Euler(0f, 0f, -45f), Vector3.one)
-                    * Matrix4x4.TRS(new Vector3(-cx, -cy, 0f), Quaternion.identity, Vector3.one);
+                if (isCursor)
+                {
+                    var curSt = new GUIStyle(tiny) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter };
+                    OutlinedText(new Rect(slotX, slotY - 14f, cellW, 14f), "▼", curSt, new Color(1f, 0.88f, 0.30f));
+                }
 
-                float x = cx - arrowW * 0.5f;
-                float y = cy - arrowH * 0.5f;
-                Rect(new Rect(x - 1f, y - 1f, arrowW + 2f, arrowH + 2f), edgeCol);
-                Rect(new Rect(x, y, arrowW - 7f, arrowH), ScreenColor(baseCol));
-                Rect(new Rect(x + arrowW - 7f, y, 7f, arrowH), ScreenColor(tipCol));
+                float alpha = b.State == ArrowState.InQuiver ? 1f : 0.35f;
+                var center = new Vector2(slotX + cellW * 0.5f, slotY + arrowH * 0.5f);
+                DrawArrowSheetSprite(b.Card.baseCode, center, arrowH, pxScale, alpha);
 
                 if (b.Card.testNumber > 0)
                 {
-                    GUI.matrix = prevMatrix;
-                    var numSt = new GUIStyle(tiny) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
-                    OutlinedText(new Rect(slotX + 2f, slotY + 2f, cellW - 5f, cellH - 3f), b.Card.testNumber.ToString(), numSt, new Color(1f, 0.92f, 0.55f));
+                    var numSt = new GUIStyle(tiny) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
+                    OutlinedText(new Rect(slotX, slotY, cellW, cellH), b.Card.testNumber.ToString(), numSt, new Color(1f, 0.92f, 0.55f));
                 }
             }
-            GUI.matrix = prevMatrix;
         }
 
         private Texture2D hudSlotFrameTex;

@@ -44,6 +44,74 @@ namespace Laurel
         private Texture2D parchmentTex;
         private static Sprite arrowDisplaySprite;
         private static Sprite bowDisplaySprite;
+        private static Texture2D stdArrowSheetTex;
+        private static Texture2D mythicArrowSheetTex;
+        private static readonly Dictionary<int, Sprite> arrowSheetSpriteCache = new Dictionary<int, Sprite>();
+
+        private static readonly int[] StdSheetCodes =
+        {
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+            31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
+            47, 48, 49, 50, 51, 52, 53, 55, 56, 57
+        };
+
+        private static readonly int[] MythicSheetCodes =
+        {
+            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 54
+        };
+
+        public static Sprite GetArrowSheetSprite(int arrowCode)
+        {
+            int lookupCode = arrowCode <= 0 ? 1 : arrowCode;
+            if (arrowSheetSpriteCache.TryGetValue(lookupCode, out var cached) && cached != null)
+                return cached;
+
+            if (stdArrowSheetTex == null)
+            {
+                stdArrowSheetTex = Resources.Load<Texture2D>("LaurelUI/arrows_standard_sheet_vert");
+                if (stdArrowSheetTex != null) stdArrowSheetTex.filterMode = FilterMode.Point;
+            }
+            if (mythicArrowSheetTex == null)
+            {
+                mythicArrowSheetTex = Resources.Load<Texture2D>("LaurelUI/arrows_mythic_sheet_vert");
+                if (mythicArrowSheetTex != null) mythicArrowSheetTex.filterMode = FilterMode.Point;
+            }
+
+            int mIdx = System.Array.IndexOf(MythicSheetCodes, lookupCode);
+            bool isMythic = mIdx >= 0 && mythicArrowSheetTex != null;
+
+            Texture2D tex;
+            int col, row, cellW, cellH;
+            float ppu;
+            if (isMythic)
+            {
+                tex = mythicArrowSheetTex;
+                const int cols = 3;
+                cellW = 15; cellH = 48; ppu = 36f;
+                col = mIdx % cols;
+                row = mIdx / cols;
+            }
+            else
+            {
+                tex = stdArrowSheetTex;
+                if (tex == null) return null;
+                int sIdx = System.Array.IndexOf(StdSheetCodes, lookupCode);
+                if (sIdx < 0) sIdx = 0;
+                const int cols = 7;
+                cellW = 7; cellH = 32; ppu = 28f;
+                col = sIdx % cols;
+                row = sIdx / cols;
+            }
+
+            float rx = col * cellW;
+            float ry = tex.height - (row + 1) * cellH;
+            if (rx < 0f || ry < 0f || rx + cellW > tex.width || ry + cellH > tex.height)
+                return null;
+
+            var sprite = Sprite.Create(tex, new Rect(rx, ry, cellW, cellH), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+            arrowSheetSpriteCache[lookupCode] = sprite;
+            return sprite;
+        }
 
         public static void SpawnInScene(Room room)
         {
@@ -278,8 +346,10 @@ namespace Laurel
                 int col = i % perRow;
                 float yOff = row < rowOffsetsY.Length ? rowOffsetsY[row] : row * 6f;
                 var pos = new Vector3(startX + col * spacing, origin.y + yOff, 0f);
-                Color tint = (def.code == 0 || def.code == 1) ? new Color(0.92f, 0.87f, 0.75f, 1f) : def.tint;
-                CreatePedestal(PedestalKind.Arrow, RetrievalStyle.Basic, QuiverType.Basic, def.code, pos, GetArrowDisplaySprite(), tint);
+                var sprite = GetArrowSheetSprite(def.code);
+                Color tint = sprite != null ? Color.white : ((def.code == 0 || def.code == 1) ? new Color(0.92f, 0.87f, 0.75f, 1f) : def.tint);
+                if (sprite == null) sprite = GetArrowDisplaySprite();
+                CreatePedestal(PedestalKind.Arrow, RetrievalStyle.Basic, QuiverType.Basic, def.code, pos, sprite, tint);
             }
         }
 
@@ -305,7 +375,7 @@ namespace Laurel
                 var iconGo = new GameObject("Icon");
                 iconGo.transform.SetParent(go.transform, false);
                 iconGo.transform.localPosition = new Vector3(0f, 0.85f, 0f);
-                if (kind == PedestalKind.Arrow) iconGo.transform.localRotation = Quaternion.Euler(0f, 0f, 30f);
+                if (kind == PedestalKind.Arrow) iconGo.transform.localRotation = Quaternion.Euler(0f, 0f, -35f);
                 iconSr = iconGo.AddComponent<SpriteRenderer>();
                 iconSr.sprite = sprite;
                 iconSr.color = tint;

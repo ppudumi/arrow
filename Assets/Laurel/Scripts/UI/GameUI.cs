@@ -1087,27 +1087,27 @@ namespace Laurel
             var run = G.Run ?? G.PracticeRun;
             var av = G.Avatar;
 
-            // 왼쪽: 플레이어 상태
-            var left = new Rect(r.x + padX, r.y + padTop + 60f, 392, r.height - padTop - padBottom - 60f);
+            // 왼쪽: 플레이어 상태 (너비 20% 축소: 392 -> 314)
+            var left = new Rect(r.x + padX, r.y + padTop + 60f, 314f, r.height - padTop - padBottom - 60f);
             if (statusCardTex != null) { var oc = GUI.color; GUI.color = new Color(0.92f, 0.9f, 0.88f, 0.96f); GUI.DrawTexture(left, statusCardTex, ScaleMode.StretchToFill); GUI.color = oc; }
             else Panel(left, 0.75f);
-            float ly = left.y + 26;
-            Text(new Rect(left.x + 28, ly, left.width - 56, 32), "<b><color=#F5D27A>능력치 & 장비</color></b>", small);
-            ly += 40;
+            float ly = left.y + 24f;
+            Text(new Rect(left.x + 22f, ly, left.width - 44f, 32f), "<b><color=#F5D27A>능력치 & 장비</color></b>", small);
+            ly += 38f;
 
             if (av != null)
             {
                 var st = av.Stats;
                 string statText =
                     $"체력: <b>{av.Hp:0} / {av.MaxHp:0}</b>\n" +
-                    $"공격력: <b>{st.attack:0.#}</b>\n" +
-                    $"방어력: <b>{st.defense:0.#}</b>\n" +
+                    $"공격력: <b>{st.attack:0.#}</b>   방어력: <b>{st.defense:0.#}</b>\n" +
                     $"공격속도: <b>+{st.attackSpeedBonus * 100f:0}%</b>\n" +
                     $"이동속도: <b>{st.moveMul * 100f:0}%</b>\n" +
-                    $"점프: <b>{st.MaxJumps}단 점프</b>   대쉬: <b>{(st.dash ? "해금" : "잠김")}</b>\n" +
-                    $"재생: <b>{(st.regenPer5s > 0 ? $"+{st.regenPer5s:0.#}/5초" : "없음")}</b>   부활: <b>{(st.revive && (run == null || !run.reviveUsed) ? "가능" : "없음")}</b>";
-                Text(new Rect(left.x + 28, ly, left.width - 56, 224), statText, small);
-                ly += 226;
+                    $"점프: <b>{st.MaxJumps}단</b>   대쉬: <b>{(st.dash ? "해금" : "잠김")}</b>\n" +
+                    $"재생: <b>{(st.regenPer5s > 0 ? $"+{st.regenPer5s:0.#}/5초" : "없음")}</b>\n" +
+                    $"부활: <b>{(st.revive && (run == null || !run.reviveUsed) ? "가능" : "없음")}</b>";
+                Text(new Rect(left.x + 22f, ly, left.width - 44f, 224f), statText, small);
+                ly += 226f;
             }
 
             if (run != null)
@@ -1116,27 +1116,8 @@ namespace Laurel
                     $"발사 궁술: <b>{StyleNames.Launch(run.launch)}</b>\n" +
                     $"회수 방식: <b>{StyleNames.Retrieval(run.retrieval)}</b>\n" +
                     $"화살통: <b>{QuiverStats.Name(run.quiver)}</b> ({QuiverStats.ArrowCount(run.quiver)}발)\n" +
-                    $"골드: <color=#F2C84B><b>{run.gold} G</b></color>   넥타르: <color=#C6A6FF><b>{G.Profile.nectar}</b></color>";
-                Text(new Rect(left.x + 28, ly, left.width - 56, 126), gearText, small);
-                ly += 130;
-
-                Text(new Rect(left.x + 28, ly, left.width - 56, 28), $"<b><color=#F5D27A>보유 유물 ({run.relics.Count})</color></b>", small);
-                ly += 30;
-                if (run.relics.Count == 0)
-                {
-                    Text(new Rect(left.x + 28, ly, left.width - 56, 26), "<color=#999999>보유한 유물이 없습니다</color>", tiny);
-                }
-                else
-                {
-                    foreach (var id in run.relics)
-                    {
-                        if (!DB.Relics.TryGetValue(id, out var rd)) continue;
-                        string hex = Hex(DB.RarityColors[Mathf.Clamp(rd.rarity, 0, DB.RarityColors.Length - 1)]);
-                        Text(new Rect(left.x + 28, ly, left.width - 56, 42), $"<color=#{hex}>◆ {rd.name}</color>\n<size=13><color=#BBBBBB>{rd.desc}</color></size>", tiny);
-                        ly += 44;
-                        if (ly > left.yMax - 44) break;
-                    }
-                }
+                    $"골드: <color=#F2C84B><b>{run.gold} G</b></color>  넥타르: <color=#C6A6FF><b>{G.Profile.nectar}</b></color>";
+                Text(new Rect(left.x + 22f, ly, left.width - 44f, 126f), gearText, small);
             }
 
             // 오른쪽: 화살 슬롯 & 분해
@@ -1151,14 +1132,14 @@ namespace Laurel
 
             int cap = G.Combat != null && G.Combat.Active ? G.Combat.MaxQuiverCapacity : QuiverStats.ArrowCount(run.quiver);
             Text(new Rect(right.x + 28, right.y + 24, right.width - 56, 34),
-                $"<b><color=#F5D27A>화살 슬롯 ({run.deck.Count} / {cap})</color></b>  <color=#BBBBBB>— 분해하면 화살이 제거되고 골드로 변환됩니다</color>", small);
+                $"<b><color=#F5D27A>화살 편성 ({run.deck.Count} / {cap})</color></b>  <color=#BBBBBB>— 드래그로 순서 변경 · 휠로 가로 이동</color>", small);
 
-            // 화살 목록 (화살통 순서 우선, 나머지 필드 화살 포함)
+            // 화살 목록 (화살통 고정 슬롯 순서 우선, 나머지 필드 화살 포함)
             var ordered = new List<ArrowCard>();
             var seen = new HashSet<int>();
             if (G.Combat != null && G.Combat.Active && G.Combat.Quiver != null)
             {
-                foreach (var b in G.Combat.Quiver.Order)
+                foreach (var b in G.Combat.Quiver.Slots)
                 {
                     if (b != null && b.Card != null && seen.Add(b.Card.uid)) ordered.Add(b.Card);
                 }
@@ -1169,38 +1150,368 @@ namespace Laurel
                 if (c != null && seen.Add(c.uid)) ordered.Add(c);
             }
 
-            const int cols = 3;
-            float cellW = (right.width - 56 - (cols - 1) * 12f) / cols;
-            float cellH = 114f;
-            float startX = right.x + 28f, startY = right.y + 66f;
-            bool canDismantleAny = !run.isTutorial && run.NonRelicCardCount > 1;
+            var stripRect = new Rect(right.x + 24f, right.y + 62f, right.width - 48f, 326f);
+            const float arrowSlotW = 64f, gap = 6f, detailW = 204f;
+            float cellH = 290f;
+            if (selectedArrowIdx >= ordered.Count) selectedArrowIdx = -1;
 
+            float SlotWidth(int idx, float dW) => arrowSlotW + dW;
+            var ev = Event.current;
+            float dt = Mathf.Min(0.05f, Time.unscaledDeltaTime);
+            bool doAnim = ev != null && ev.type == EventType.Repaint;
+
+            float[] curDetailW = new float[ordered.Count];
             for (int i = 0; i < ordered.Count; i++)
             {
-                int col = i % cols;
-                int row = i / cols;
-                float cx = startX + col * (cellW + 12f);
-                float cy = startY + row * (cellH + 12f);
-                if (cy + cellH > right.yMax - 24f) break;
-
-                var c = ordered[i];
-                var cell = new Rect(cx, cy, cellW, cellH);
-                if (statusCardTex != null) GUI.DrawTexture(cell, statusCardTex, ScaleMode.StretchToFill);
-                else Panel(cell, 0.92f);
-                Rect(new Rect(cell.x + 12, cell.y + 10, cell.width - 24, 4f), DB.RarityColors[Mathf.Clamp(c.Def.rarity, 0, DB.RarityColors.Length - 1)]);
-
-                Text(new Rect(cell.x + 16, cell.y + 18, cell.width - 32, 24), $"<b>{c.Def.name}</b>", tiny);
-                Text(new Rect(cell.x + 16, cell.y + 42, cell.width - 32, 22), $"피해 {c.Damage:0.#}  <color=#AAAAAA>({c.Def.grade})</color>", tiny);
-
-                int gold = GameRoot.ArrowDismantleGold(c);
-                bool canDismantle = canDismantleAny && !c.fromRelic && gold > 0;
-                string btnLabel = c.fromRelic ? "유물 화살" : (run.isTutorial ? "튜토리얼" : (run.NonRelicCardCount <= 1 ? "마지막 화살" : $"분해 (+{gold} G)"));
-                if (StatusBtn(new Rect(cell.x + 16, cell.yMax - 42, cell.width - 32, 30), btnLabel, canDismantle))
+                int uid = ordered[i].uid;
+                float targetDW = (i == selectedArrowIdx) ? detailW : 0f;
+                if (!arrowDetailAnimW.TryGetValue(uid, out float dw)) dw = targetDW;
+                if (doAnim)
                 {
-                    G.DismantleArrow(c);
-                    return;
+                    dw = Mathf.Lerp(dw, targetDW, 1f - Mathf.Exp(-14f * dt));
+                    if (Mathf.Abs(dw - targetDW) < 0.5f) dw = targetDW;
+                    arrowDetailAnimW[uid] = dw;
+                }
+                curDetailW[i] = dw;
+            }
+
+            float BaseSlotX(int idx)
+            {
+                float sx = 0f;
+                for (int k = 0; k < idx; k++) sx += SlotWidth(k, curDetailW[k]) + gap;
+                return sx;
+            }
+
+            float totalW = 0f;
+            for (int k = 0; k < ordered.Count; k++) totalW += SlotWidth(k, curDetailW[k]) + (k > 0 ? gap : 0f);
+            float maxScroll = Mathf.Max(0f, totalW - stripRect.width);
+            statusArrowScrollX = Mathf.Clamp(statusArrowScrollX, 0f, maxScroll);
+
+            if (dragControlId == 0) dragControlId = GUIUtility.GetControlID(FocusType.Passive);
+            if (ev != null && ev.type == EventType.ScrollWheel && stripRect.Contains(ev.mousePosition) && maxScroll > 0f)
+            {
+                statusArrowScrollX = Mathf.Clamp(statusArrowScrollX + ev.delta.y * 48f, 0f, maxScroll);
+                ev.Use();
+            }
+
+            Vector2 localMouse = ev != null ? ev.mousePosition - new Vector2(stripRect.x, stripRect.y) : new Vector2(-9999f, -9999f);
+            if (ev != null && ev.type == EventType.MouseDrag && dragArrowIdx >= 0 && GUIUtility.hotControl == dragControlId)
+            {
+                if (Vector2.Distance(localMouse, dragStartMouse) > 8f)
+                    isDraggingArrow = true;
+                ev.Use();
+            }
+
+            int dropIdx = -1;
+            if (isDraggingArrow && ordered.Count > 0)
+            {
+                float mx = localMouse.x + statusArrowScrollX;
+                float bestDist = float.MaxValue;
+                for (int k = 0; k < ordered.Count; k++)
+                {
+                    float center = BaseSlotX(k) + SlotWidth(k, curDetailW[k]) * 0.5f;
+                    float dist = Mathf.Abs(mx - center);
+                    if (dist < bestDist) { bestDist = dist; dropIdx = k; }
+                }
+            }
+
+            // 드래그 중일 때의 시각적 슬롯 순서 계산 (옆 화살이 밀리도록)
+            var visOrder = new List<int>(ordered.Count);
+            for (int k = 0; k < ordered.Count; k++) visOrder.Add(k);
+            if (isDraggingArrow && dragArrowIdx >= 0 && dropIdx >= 0 && dragArrowIdx < ordered.Count && dropIdx < ordered.Count && dropIdx != dragArrowIdx)
+            {
+                int moving = visOrder[dragArrowIdx];
+                visOrder.RemoveAt(dragArrowIdx);
+                visOrder.Insert(dropIdx, moving);
+            }
+
+            float[] targetSlotX = new float[ordered.Count];
+            float accumX = 0f;
+            for (int v = 0; v < visOrder.Count; v++)
+            {
+                int idx = visOrder[v];
+                targetSlotX[idx] = accumX;
+                accumX += SlotWidth(idx, curDetailW[idx]) + gap;
+            }
+
+            float[] curSlotX = new float[ordered.Count];
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                int uid = ordered[i].uid;
+                float tx = targetSlotX[i];
+                if (!arrowAnimX.TryGetValue(uid, out float ax)) ax = tx;
+                if (doAnim)
+                {
+                    if (isDraggingArrow && i == dragArrowIdx)
+                        ax = localMouse.x + statusArrowScrollX - arrowSlotW * 0.5f;
+                    else
+                    {
+                        ax = Mathf.Lerp(ax, tx, 1f - Mathf.Exp(-16f * dt));
+                        if (Mathf.Abs(ax - tx) < 0.5f) ax = tx;
+                    }
+                    arrowAnimX[uid] = ax;
+                }
+                curSlotX[i] = ax;
+            }
+
+            GUI.BeginGroup(stripRect);
+            bool canDismantleAny = !run.isTutorial && run.NonRelicCardCount > 1;
+            float cardY = 12f;
+
+            if (slotArrowTex == null)
+            {
+                slotArrowTex = Resources.Load<Texture2D>("LaurelUI/slot_arrow");
+                if (slotArrowTex != null) slotArrowTex.filterMode = FilterMode.Point;
+            }
+
+            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                bool isDraggedCard = isDraggingArrow && i == dragArrowIdx;
+                if ((pass == 0 && isDraggedCard) || (pass == 1 && !isDraggedCard)) continue;
+
+                float cx = curSlotX[i] - statusArrowScrollX;
+                float cyOffset = isDraggedCard ? -6f : 0f;
+                var c = ordered[i];
+                var arrowRect = new Rect(cx, cardY + cyOffset, arrowSlotW, cellH);
+                bool isSelected = i == selectedArrowIdx;
+
+                if (pass == 0 && ev != null && ev.type == EventType.MouseDown && ev.button == 0 && arrowRect.Contains(localMouse))
+                {
+                    dragArrowIdx = i;
+                    dragStartMouse = localMouse;
+                    isDraggingArrow = false;
+                    GUIUtility.hotControl = dragControlId;
+                    ev.Use();
+                }
+
+                float fullW = SlotWidth(i, curDetailW[i]);
+                bool visible = cx + fullW >= -10f && cx <= stripRect.width + 10f;
+                if (!visible) continue;
+
+                var prevCol = GUI.color;
+
+                // 선택된 화살 강조 테두리
+                if (isSelected)
+                    Rect(new Rect(arrowRect.x + 4f, arrowRect.y + 4f, arrowRect.width - 8f, arrowRect.height - 24f), new Color(1f, 0.86f, 0.25f, 0.16f));
+
+                // 등급별 시트(일반~영웅 32x7, 신화 48x15)에서 몸체 막대만 동적으로 늘려 세로 배치
+                const float pxScale = 4f;
+                const float ah = 260f;
+                float ay = arrowRect.y + 4f;
+                DrawArrowSheetSprite(c.baseCode, new Vector2(arrowRect.center.x, ay + ah * 0.5f), ah, pxScale, isDraggedCard ? 0.94f : GUI.color.a);
+
+                // 번호는 화살 아래쪽(깃털 밑)에 겹치지 않게 표시
+                string numTag = c.testNumber > 0 ? $"#{c.testNumber}" : $"#{i + 1}";
+                var numSt = new GUIStyle(tiny) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter };
+                OutlinedText(new Rect(arrowRect.x, ay + ah + 2f, arrowRect.width, 22f), numTag, numSt, isSelected ? new Color(1f, 0.90f, 0.35f) : new Color(0.92f, 0.86f, 0.72f));
+                GUI.color = prevCol;
+
+                // 화살 클릭 시 오른쪽에 부드럽게 펼쳐지는 정보 & 분해 버튼 패널
+                if (curDetailW[i] > 14f)
+                {
+                    float panelW = curDetailW[i] - 10f;
+                    var clipRect = new Rect(cx + arrowSlotW + 4f, cardY + 18f, panelW, cellH - 46f);
+                    GUI.BeginGroup(clipRect);
+                    var detailRect = new Rect(0f, 0f, detailW - 10f, clipRect.height);
+                    if (statusCardTex != null) GUI.DrawTexture(detailRect, statusCardTex, ScaleMode.StretchToFill);
+                    else Panel(detailRect, 0.92f);
+                    Rect(new Rect(detailRect.x + 12f, detailRect.y + 10f, detailRect.width - 24f, 4f), DB.RarityColors[Mathf.Clamp(c.Def.rarity, 0, DB.RarityColors.Length - 1)]);
+
+                    Text(new Rect(detailRect.x + 14f, detailRect.y + 18f, detailRect.width - 28f, 28f), $"<b>{c.Def.name}</b>", small);
+                    Text(new Rect(detailRect.x + 14f, detailRect.y + 48f, detailRect.width - 28f, 42f), $"피해 {c.Damage:0.#}  <color=#AAAAAA>({c.Def.grade})</color>", tiny);
+                    if (!string.IsNullOrEmpty(c.Def.special) && c.Def.special != "없음")
+                        Text(new Rect(detailRect.x + 14f, detailRect.y + 88f, detailRect.width - 28f, detailRect.height - 138f), $"<color=#CCCCCC>{c.Def.special}</color>", tiny);
+
+                    int gold = GameRoot.ArrowDismantleGold(c);
+                    bool canDismantle = canDismantleAny && !c.fromRelic && gold > 0;
+                    string btnLabel = c.fromRelic ? "유물 화살" : (run.isTutorial ? "튜토리얼" : (run.NonRelicCardCount <= 1 ? "마지막 화살" : $"분해 (+{gold} G)"));
+                    var btnRect = new Rect(detailRect.x + 14f, detailRect.yMax - 42f, detailRect.width - 28f, 30f);
+                    if (!isDraggingArrow && isSelected && StatusBtn(btnRect, btnLabel, canDismantle))
+                    {
+                        GUI.EndGroup();
+                        GUI.EndGroup();
+                        selectedArrowIdx = -1;
+                        G.DismantleArrow(c);
+                        return;
+                    }
+                    GUI.EndGroup();
+                }
+            }
+
+            // 가로 스크롤 바
+            if (maxScroll > 0f)
+            {
+                float barY = stripRect.height - 10f;
+                Rect(new Rect(0f, barY, stripRect.width, 6f), new Color(0.12f, 0.1f, 0.08f, 0.8f));
+                float thumbW = Mathf.Max(48f, stripRect.width * (stripRect.width / totalW));
+                float thumbX = (stripRect.width - thumbW) * (statusArrowScrollX / maxScroll);
+                Rect(new Rect(thumbX, barY, thumbW, 6f), new Color(0.92f, 0.76f, 0.35f, 0.9f));
+            }
+            GUI.EndGroup();
+
+            if (ev != null && ev.type == EventType.MouseUp && ev.button == 0 && dragArrowIdx >= 0)
+            {
+                if (GUIUtility.hotControl == dragControlId) GUIUtility.hotControl = 0;
+                if (isDraggingArrow && dropIdx >= 0 && dropIdx != dragArrowIdx && dragArrowIdx < ordered.Count)
+                {
+                    var movingCard = ordered[dragArrowIdx];
+                    ordered.RemoveAt(dragArrowIdx);
+                    ordered.Insert(dropIdx, movingCard);
+
+                    // 런 덱 / 화살통 순서 동기화
+                    run.deck.Clear();
+                    run.deck.AddRange(ordered);
+                    run.quiverOrder.Clear();
+                    for (int k = 0; k < ordered.Count; k++) run.quiverOrder.Add(ordered[k].uid);
+
+                    // 실시간 전투 화살통 슬롯 순서도 함께 동기화 (좌상단 UI 즉시 반영)
+                    if (G.Combat != null && G.Combat.Active && G.Combat.Quiver != null)
+                        G.Combat.Quiver.SyncCardOrder(ordered);
+
+                    if (selectedArrowIdx == dragArrowIdx) selectedArrowIdx = dropIdx;
+                }
+                else if (!isDraggingArrow)
+                {
+                    selectedArrowIdx = (selectedArrowIdx == dragArrowIdx) ? -1 : dragArrowIdx;
+                }
+                dragArrowIdx = -1;
+                isDraggingArrow = false;
+                ev.Use();
+            }
+
+            // 화살 편성 아래: 보유 유물 영역
+            float relicY = stripRect.yMax + 14f;
+            float relicAreaH = right.yMax - 20f - relicY;
+            if (relicAreaH > 50f)
+            {
+                Rect(new Rect(right.x + 24f, relicY - 6f, right.width - 48f, 1f), new Color(0.55f, 0.46f, 0.30f, 0.55f));
+                Text(new Rect(right.x + 28f, relicY, right.width - 56f, 28f), $"<b><color=#F5D27A>보유 유물 ({run.relics.Count})</color></b>", small);
+                float ry = relicY + 34f;
+                if (run.relics.Count == 0)
+                {
+                    Text(new Rect(right.x + 28f, ry, right.width - 56f, 26f), "<color=#999999>보유한 유물이 없습니다</color>", tiny);
+                }
+                else
+                {
+                    const int rCols = 2;
+                    float rCellW = (right.width - 56f - 16f) / rCols;
+                    float rCellH = 52f;
+                    int idx = 0;
+                    foreach (var id in run.relics)
+                    {
+                        if (!DB.Relics.TryGetValue(id, out var rd)) continue;
+                        int rc = idx % rCols;
+                        int rr = idx / rCols;
+                        float rx = right.x + 28f + rc * (rCellW + 16f);
+                        float cy = ry + rr * (rCellH + 6f);
+                        if (cy + rCellH > right.yMax - 16f) break;
+                        string hex = Hex(DB.RarityColors[Mathf.Clamp(rd.rarity, 0, DB.RarityColors.Length - 1)]);
+                        Text(new Rect(rx, cy, rCellW, rCellH), $"<color=#{hex}>◆ {rd.name}</color>\n<size=13><color=#BBBBBB>{rd.desc}</color></size>", tiny);
+                        idx++;
+                    }
                 }
             }
         }
+
+        private Texture2D stdArrowSheetTex;
+        private Texture2D mythicArrowSheetTex;
+
+        private static readonly int[] StdSheetCodes =
+        {
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+            31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
+            47, 48, 49, 50, 51, 52, 53, 55, 56, 57
+        };
+
+        private static readonly int[] MythicSheetCodes =
+        {
+            17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 54
+        };
+
+        private void DrawArrowSheetSprite(int arrowCode, Vector2 center, float totalHeight, float pxScale, float alpha)
+        {
+            if (stdArrowSheetTex == null)
+            {
+                stdArrowSheetTex = Resources.Load<Texture2D>("LaurelUI/arrows_standard_sheet_vert");
+                if (stdArrowSheetTex != null) stdArrowSheetTex.filterMode = FilterMode.Point;
+            }
+            if (mythicArrowSheetTex == null)
+            {
+                mythicArrowSheetTex = Resources.Load<Texture2D>("LaurelUI/arrows_mythic_sheet_vert");
+                if (mythicArrowSheetTex != null) mythicArrowSheetTex.filterMode = FilterMode.Point;
+            }
+
+            int lookupCode = arrowCode <= 0 ? 1 : arrowCode;
+            int mIdx = System.Array.IndexOf(MythicSheetCodes, lookupCode);
+            bool isMythic = mIdx >= 0 && mythicArrowSheetTex != null;
+
+            Texture2D tex;
+            int col, row, cols, cellW, cellH, tipPx, shaftStartPx, shaftEndPx, fletchPx;
+            if (isMythic)
+            {
+                tex = mythicArrowSheetTex;
+                cols = 3; cellW = 15; cellH = 48;
+                col = mIdx % cols; row = mIdx / cols;
+                tipPx = 18; shaftStartPx = 18; shaftEndPx = 36; fletchPx = 11;
+            }
+            else
+            {
+                tex = stdArrowSheetTex;
+                if (tex == null) return;
+                int sIdx = System.Array.IndexOf(StdSheetCodes, lookupCode);
+                if (sIdx < 0) sIdx = 0;
+                cols = 7; cellW = 7; cellH = 32;
+                col = sIdx % cols; row = sIdx / cols;
+                tipPx = 9; shaftStartPx = 12; shaftEndPx = 22; fletchPx = 8;
+            }
+
+            float tw = tex.width;
+            float th = tex.height;
+            float uCell = (col * cellW) / tw;
+            float uw = cellW / tw;
+            float vTop = 1f - (row * cellH) / th;
+            float vBot = 1f - ((row + 1) * cellH) / th;
+
+            float tipH = tipPx * pxScale;
+            float fletchH = fletchPx * pxScale;
+            float shaftH = Mathf.Max(pxScale, totalHeight - tipH - fletchH);
+            float drawW = cellW * pxScale;
+            float xLeft = center.x - drawW * 0.5f;
+            float yTop = center.y - totalHeight * 0.5f;
+
+            var prevCol = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+
+            // 1) 화살촉 (상단)
+            GUI.DrawTextureWithTexCoords(
+                new Rect(xLeft, yTop, drawW, tipH),
+                tex,
+                new Rect(uCell, vTop - tipPx / th, uw, tipPx / th));
+
+            // 2) 몸체 막대 (중앙 -> 동적 연장)
+            GUI.DrawTextureWithTexCoords(
+                new Rect(xLeft, yTop + tipH, drawW, shaftH),
+                tex,
+                new Rect(uCell, vTop - shaftEndPx / th, uw, (shaftEndPx - shaftStartPx) / th));
+
+            // 3) 깃털 (하단)
+            GUI.DrawTextureWithTexCoords(
+                new Rect(xLeft, yTop + tipH + shaftH, drawW, fletchH),
+                tex,
+                new Rect(uCell, vBot, uw, fletchPx / th));
+
+            GUI.color = prevCol;
+        }
+
+        private Texture2D slotArrowTex;
+        private float statusArrowScrollX;
+        private int selectedArrowIdx = -1;
+        private int dragArrowIdx = -1;
+        private int dragControlId;
+        private Vector2 dragStartMouse;
+        private bool isDraggingArrow;
+        private readonly Dictionary<int, float> arrowAnimX = new Dictionary<int, float>();
+        private readonly Dictionary<int, float> arrowDetailAnimW = new Dictionary<int, float>();
     }
 }
