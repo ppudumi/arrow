@@ -141,6 +141,8 @@ namespace Laurel
         public bool rageActive;
         /// <summary>조약돌 주머니처럼 유물로 받은 카드 (상점 제거 대상 아님)</summary>
         public bool fromRelic;
+        /// <summary>테스트용 시작 화살 번호 (1~6, 0이면 미표시)</summary>
+        public int testNumber;
 
         public ArrowCard(int code, bool fromRelic = false)
         {

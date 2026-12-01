@@ -806,46 +806,133 @@ namespace Laurel
         }
     }
 
-    /// <summary>순서가 있는 화살통. 맨 앞 화살부터 사용한다. 들어오는 길은 AddRecoveredBatch 하나뿐.</summary>
+    /// <summary>순서가 있는 화살통. 각 화살은 편성된 고정 슬롯(Slots)에 위치하며, 회수 시 자기 슬롯으로 복귀한다.</summary>
     public class ArrowQuiver
     {
+        private readonly List<ArrowBody> slots = new List<ArrowBody>();
         private readonly List<ArrowBody> order = new List<ArrowBody>();
+        private readonly Dictionary<ArrowBody, int> homeSlot = new Dictionary<ArrowBody, int>();
         private readonly System.Random rng;
+        private int cursor;
 
         public ArrowQuiver(int seed) { rng = new System.Random(seed); }
 
         public int Count => order.Count;
+        public int SlotCount => slots.Count;
+        public int Cursor => slots.Count == 0 ? 0 : ((cursor % slots.Count) + slots.Count) % slots.Count;
         public IReadOnlyList<ArrowBody> Order => order;
-        public ArrowBody Peek(int i = 0) => i < order.Count ? order[i] : null;
+        public IReadOnlyList<ArrowBody> Slots => slots;
         public bool Contains(ArrowBody a) => order.Contains(a);
 
-        public void InitialAdd(ArrowBody a) { if (!order.Contains(a)) order.Add(a); }
+        private void RebuildOrder()
+        {
+            order.Clear();
+            for (int i = 0; i < slots.Count; i++)
+                if (slots[i] != null) order.Add(slots[i]);
+        }
+
+        private int FindNextNonNullSlot(int startIdx, int stepOffset = 0)
+        {
+            if (slots.Count == 0) return 0;
+            for (int k = stepOffset; k < slots.Count + stepOffset; k++)
+            {
+                int idx = ((startIdx + k) % slots.Count + slots.Count) % slots.Count;
+                if (slots[idx] != null) return idx;
+            }
+            return 0;
+        }
+
+        public ArrowBody Peek(int i = 0)
+        {
+            if (order.Count == 0 || i < 0 || i >= order.Count) return null;
+            int idx = Cursor;
+            if (slots[idx] == null) idx = FindNextNonNullSlot(idx);
+            int seen = 0;
+            for (int k = 0; k < slots.Count; k++)
+            {
+                int p = (idx + k) % slots.Count;
+                if (slots[p] == null) continue;
+                if (seen == i) return slots[p];
+                seen++;
+            }
+            return null;
+        }
+
+        public void InitialAdd(ArrowBody a)
+        {
+            if (a == null || homeSlot.ContainsKey(a)) return;
+            int idx = slots.Count;
+            slots.Add(a);
+            homeSlot[a] = idx;
+            RebuildOrder();
+        }
 
         public ArrowBody TakeNext()
         {
             if (order.Count == 0) return null;
-            var a = order[0];
-            order.RemoveAt(0);
+            int idx = Cursor;
+            if (slots[idx] == null) idx = FindNextNonNullSlot(idx);
+            var a = slots[idx];
+            slots[idx] = null;
+            RebuildOrder();
+            cursor = order.Count > 0 ? FindNextNonNullSlot(idx, 1) : 0;
             return a;
         }
 
-        public bool SendFrontToBack()
+        /// <summary>화살 순서는 그대로 두고 발사할 칸(커서)만 다음 장전된 슬롯으로 민다.</summary>
+        public bool AdvanceCursor()
         {
             if (order.Count <= 1) return false;
-            var front = order[0];
-            order.RemoveAt(0);
-            order.Add(front);
+            cursor = FindNextNonNullSlot(Cursor, 1);
             return true;
         }
 
-        public bool Remove(ArrowBody a) => order.Remove(a);
+        public bool SendFrontToBack() => AdvanceCursor();
 
-        /// <summary>획득·회수된 화살을 큐의 맨 뒤에 순서대로 넣는다(FIFO).</summary>
+        public bool Remove(ArrowBody a)
+        {
+            if (a == null) return false;
+            int idx = slots.IndexOf(a);
+            if (idx < 0) return false;
+            slots[idx] = null;
+            RebuildOrder();
+            if (order.Count == 0) cursor = 0;
+            else if (idx == Cursor) cursor = FindNextNonNullSlot(idx, 1);
+            return true;
+        }
+
+        /// <summary>획득·회수된 화살을 원래 편성된 슬롯 위치로 복귀시킨다.</summary>
         public List<ArrowBody> AddRecoveredBatch(List<ArrowBody> batch)
         {
+            bool wasEmpty = order.Count == 0;
             var added = new List<ArrowBody>(batch.Count);
-            foreach (var b in batch) if (b != null && !order.Contains(b) && !added.Contains(b)) added.Add(b);
-            order.AddRange(added);
+            foreach (var b in batch)
+            {
+                if (b == null || order.Contains(b) || added.Contains(b)) continue;
+                added.Add(b);
+                if (homeSlot.TryGetValue(b, out int hs) && hs >= 0 && hs < slots.Count && slots[hs] == null)
+                {
+                    slots[hs] = b;
+                }
+                else
+                {
+                    int emptyIdx = slots.IndexOf(null);
+                    if (emptyIdx >= 0)
+                    {
+                        slots[emptyIdx] = b;
+                        if (!homeSlot.ContainsKey(b)) homeSlot[b] = emptyIdx;
+                    }
+                    else
+                    {
+                        int newIdx = slots.Count;
+                        slots.Add(b);
+                        if (!homeSlot.ContainsKey(b)) homeSlot[b] = newIdx;
+                    }
+                }
+            }
+            RebuildOrder();
+            if (order.Count > 0 && (wasEmpty || slots[Cursor] == null))
+                cursor = FindNextNonNullSlot(0);
             return added;
         }
 

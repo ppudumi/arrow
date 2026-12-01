@@ -677,10 +677,10 @@ namespace Laurel
         {
             if (Quiver == null || Quiver.Count == 0) { EmptyQuiverFeedback(); return false; }
             if (Quiver.Count == 1) return false;
-            var front = Quiver.Peek();
-            if (!Quiver.SendFrontToBack()) return false;
+            if (!Quiver.AdvanceCursor()) return false;
+            var next = Quiver.Peek();
             Sfx.Play("ui", 0.45f, 1.15f);
-            Log($"화살 넘기기: {front.Label} → 맨 뒤");
+            Log($"발사 칸 이동: {next?.Label} (슬롯 {Quiver.Cursor + 1})");
             return true;
         }
 

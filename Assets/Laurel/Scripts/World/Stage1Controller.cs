@@ -514,31 +514,103 @@ namespace Laurel
 
             if (nodeHadCombat && CurrentNode != null)
             {
+                Vector3 originPos = root != null && root.PlayerGO != null ? root.PlayerGO.transform.position + Vector3.up * 0.7f : portalPos + Vector3.up * 0.7f;
+                arrowChestPos = FindChestGroundPos(2.2f);
                 arrowChestAvailable = true;
-                if (arrowChestGo != null) arrowChestGo.SetActive(true);
-                Fx.WaveRing(arrowChestPos + Vector3.up * 0.5f, 1.1f, 0.45f, new Color(1f, 0.86f, 0.35f, 1f));
+                if (arrowChestGo != null)
+                {
+                    arrowChestGo.SetActive(true);
+                    StartCoroutine(PopChestRoutine(arrowChestGo, originPos, arrowChestPos, new Color(1f, 0.86f, 0.35f, 1f)));
+                }
 
                 bool hasRelic = CurrentNode.type == NodeType.Elite || CurrentNode.type == NodeType.Boss;
                 if (hasRelic)
                 {
+                    relicChestPos = FindChestGroundPos(3.8f);
                     relicChestAvailable = true;
-                    if (relicChestGo != null) relicChestGo.SetActive(true);
-                    Fx.WaveRing(relicChestPos + Vector3.up * 0.5f, 1.1f, 0.45f, new Color(0.82f, 0.55f, 1f, 1f));
+                    if (relicChestGo != null)
+                    {
+                        relicChestGo.SetActive(true);
+                        StartCoroutine(PopChestRoutine(relicChestGo, originPos, relicChestPos, new Color(0.82f, 0.55f, 1f, 1f)));
+                    }
                 }
 
-                root?.ShowToast(hasRelic ? "모든 적 처치! 포탈 앞 화살·유물 상자를 여세요." : "모든 적 처치! 포탈 앞 화살 상자를 여세요.");
+                root?.ShowToast(hasRelic ? "모든 적 처치! 앞쪽의 화살·유물 상자를 여세요." : "모든 적 처치! 앞쪽의 화살 상자를 여세요.");
                 return;
             }
 
             if (CurrentNode != null && CurrentNode.type == NodeType.Reward)
             {
+                Vector3 originPos = root != null && root.PlayerGO != null ? root.PlayerGO.transform.position + Vector3.up * 0.7f : portalPos + Vector3.up * 0.7f;
+                relicChestPos = FindChestGroundPos(2.2f);
                 relicChestAvailable = true;
-                if (relicChestGo != null) relicChestGo.SetActive(true);
-                Fx.WaveRing(relicChestPos + Vector3.up * 0.5f, 1.1f, 0.45f, new Color(0.82f, 0.55f, 1f, 1f));
+                if (relicChestGo != null)
+                {
+                    relicChestGo.SetActive(true);
+                    StartCoroutine(PopChestRoutine(relicChestGo, originPos, relicChestPos, new Color(0.82f, 0.55f, 1f, 1f)));
+                }
                 return;
             }
 
             root?.ShowToast("포탈이 열렸습니다! (포탈에서 W / F키)");
+        }
+
+        private Vector3 FindChestGroundPos(float forwardDist)
+        {
+            Vector3 pPos = root != null && root.PlayerGO != null ? root.PlayerGO.transform.position : portalPos;
+            float facing = (root?.Avatar?.Aim != null && !root.Avatar.Aim.IsFacingRight) ? -1f : 1f;
+            float minX = 2.5f;
+            float maxX = mapGenerator != null && mapGenerator.Data != null ? mapGenerator.Data.width - 2.5f : pPos.x + 20f;
+
+            float[] candidateOffsets = { facing * forwardDist, facing * (forwardDist * 0.6f), -facing * (forwardDist * 0.8f), 0f };
+            foreach (float off in candidateOffsets)
+            {
+                float cx = Mathf.Clamp(pPos.x + off, minX, maxX);
+                float[] startHeights = { pPos.y + 3.5f, pPos.y + 1.2f };
+                foreach (float sy in startHeights)
+                {
+                    var origin = new Vector2(cx, sy);
+                    if (Physics2D.OverlapPoint(origin, Layers.TerrainMask) != null) continue;
+                    var hit = Physics2D.Raycast(origin, Vector2.down, 16f, Layers.TerrainMask);
+                    if (hit.collider != null && hit.distance > 0.05f)
+                        return new Vector3(hit.point.x, hit.point.y, -0.05f);
+                }
+            }
+            var fallback = Physics2D.Raycast(new Vector2(pPos.x, pPos.y + 1f), Vector2.down, 10f, Layers.TerrainMask);
+            if (fallback.collider != null)
+                return new Vector3(fallback.point.x, fallback.point.y, -0.05f);
+            return new Vector3(pPos.x, pPos.y, -0.05f);
+        }
+
+        private System.Collections.IEnumerator PopChestRoutine(GameObject chestGo, Vector3 startPos, Vector3 targetPos, Color fxColor)
+        {
+            if (chestGo == null) yield break;
+            const float dur = 0.36f;
+            float t = 0f;
+            startPos.z = -0.05f;
+            targetPos.z = -0.05f;
+            chestGo.transform.position = startPos;
+            chestGo.transform.localScale = Vector3.one * 0.45f;
+
+            while (t < dur && chestGo != null && chestGo.activeSelf)
+            {
+                t += Time.deltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float arc = Mathf.Sin(u * Mathf.PI) * 1.45f;
+                Vector3 pos = Vector3.Lerp(startPos, targetPos, u) + Vector3.up * arc;
+                chestGo.transform.position = pos;
+                float sc = Mathf.Lerp(0.45f, 1.0f, Mathf.SmoothStep(0f, 1f, u));
+                chestGo.transform.localScale = new Vector3(sc, sc, 1f);
+                yield return null;
+            }
+
+            if (chestGo != null && chestGo.activeSelf)
+            {
+                chestGo.transform.position = targetPos;
+                chestGo.transform.localScale = Vector3.one;
+                Fx.WaveRing(targetPos + Vector3.up * 0.45f, 1.1f, 0.45f, fxColor);
+                Fx.Burst(targetPos + Vector3.up * 0.35f, fxColor, 10, 4.5f, 0.16f, 0.32f);
+            }
         }
 
         public void OnStage1RewardTaken(bool isRelic)
@@ -560,6 +632,7 @@ namespace Laurel
         private void OpenArrowChest()
         {
             if (!arrowChestAvailable || root == null || root.Run == null || CurrentNode == null) return;
+            PlayGoldenChestOpenFx(arrowChestPos);
             if (cachedArrowReward == null)
             {
                 var rng = new System.Random(CurrentNode.seed ^ 0x51A9E1);
@@ -576,6 +649,7 @@ namespace Laurel
         private void OpenRelicChest()
         {
             if (!relicChestAvailable || root == null || root.Run == null || CurrentNode == null) return;
+            PlayGoldenChestOpenFx(relicChestPos);
             if (cachedRelicReward == null)
             {
                 var rng = new System.Random(CurrentNode.seed ^ 0x7E11C);
@@ -587,6 +661,49 @@ namespace Laurel
                 };
             }
             root.OpenStage1Reward(cachedRelicReward);
+        }
+
+        private void PlayGoldenChestOpenFx(Vector3 chestPos)
+        {
+            Vector3 center = chestPos + Vector3.up * 0.48f;
+            Color gold = new Color(1f, 0.84f, 0.25f, 1f);
+            Color paleGold = new Color(1f, 0.96f, 0.68f, 1f);
+            Fx.WaveRing(center, 1.9f, 0.45f, gold);
+            Fx.WaveRing(center, 1.2f, 0.30f, paleGold);
+            Fx.Burst(center, gold, 18, 6.2f, 0.22f, 0.48f);
+            Fx.Burst(center, paleGold, 10, 4.0f, 0.16f, 0.36f);
+            StartCoroutine(GoldenLightPillarRoutine(chestPos));
+        }
+
+        private System.Collections.IEnumerator GoldenLightPillarRoutine(Vector3 chestPos)
+        {
+            var fxGo = new GameObject("Fx_GoldenChestLight");
+            fxGo.transform.position = new Vector3(chestPos.x, chestPos.y + 0.35f, -0.1f);
+            var beam = Art.Quad(fxGo.transform, "Beam", Art.Soft, new Color(1f, 0.88f, 0.35f, 0.92f), new Vector2(1.4f, 4.2f), 25, new Vector3(0f, 1.6f, 0f));
+            var core = Art.Quad(fxGo.transform, "Core", Art.Soft, new Color(1f, 0.97f, 0.75f, 0.95f), new Vector2(1.9f, 1.9f), 26, new Vector3(0f, 0.35f, 0f));
+
+            const float dur = 0.55f;
+            float t = 0f;
+            while (t < dur && fxGo != null)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float ease = 1f - (1f - u) * (1f - u);
+                float alpha = 1f - u;
+                if (beam != null)
+                {
+                    beam.color = new Color(1f, 0.88f, 0.35f, 0.92f * alpha);
+                    beam.transform.localScale = new Vector3(Mathf.Lerp(0.8f, 1.9f, ease), Mathf.Lerp(1.6f, 5.4f, ease), 1f);
+                }
+                if (core != null)
+                {
+                    core.color = new Color(1f, 0.97f, 0.75f, 0.95f * alpha);
+                    float cs = Mathf.Lerp(1.0f, 2.8f, ease);
+                    core.transform.localScale = new Vector3(cs, cs, 1f);
+                }
+                yield return null;
+            }
+            if (fxGo != null) Destroy(fxGo);
         }
 
         private void SetupShopScenePortal()

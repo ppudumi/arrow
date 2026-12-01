@@ -782,10 +782,9 @@ namespace Laurel
                 AddBackDecorPiece(forestSpr, "BackForest_Right", rightBaseX, fy, fScale, -14, fParallaxX, 0.16f, true, Color.white);
             }
 
-            // 3.5) 원경 그리스 대리석 유적 (신전 열주·부서진 기둥) — 산 3색 팔레트, 나무보다 크게, 산(-18)과 원경 나무(-8) 사이 패럴랙스
+            // 3.5) 원경 그리스 대리석 유적 (신전 열주·부서진 기둥) — 산 3색 팔레트, 스케일 1 고정, 산(-18)과 원경 나무(-8) 사이 패럴랙스
             string[] ruinPaths = { "LaurelDeco/bg_temple_ruins", "LaurelDeco/bg_marble_column", "LaurelDeco/bg_curved_colonnade" };
-            float[] ruinTargetH = { 26.0f, 28.5f, 27.5f };
-            Color ruinBgTint = new Color(1f, 1f, 1f, 0.92f);
+            Color ruinBgTint = Color.white;
             float rx = 2f + (float)rng.NextDouble() * 8f;
             while (rx < d.width - 2f)
             {
@@ -793,15 +792,14 @@ namespace Laurel
                 var rspr = LoadDecorSprite(ruinPaths[ri]);
                 if (rspr != null)
                 {
-                    float rScale = (ruinTargetH[ri] * (0.95f + (float)rng.NextDouble() * 0.20f)) / Mathf.Max(0.001f, rspr.bounds.size.y);
                     float ry = Mathf.Max(0f, minGroundY - 2.2f) - (float)rng.NextDouble() * 0.6f;
-                    AddBackDecorPiece(rspr, $"BackRuin_{ri}", rx, ry, rScale, -12, 0.38f, 0.17f, rng.Next(2) == 0, ruinBgTint);
+                    AddBackDecorPiece(rspr, $"BackRuin_{ri}", rx, ry, 1f, -12, 0.38f, 0.17f, rng.Next(2) == 0, ruinBgTint);
                 }
                 rx += 24f + (float)rng.NextDouble() * 14f;
             }
 
             // 4) 원경 나무 (올리브·사이프러스 몇 그루) — 타일맵 뒤(sortingOrder -8)에 뿌리를 가리고 크기 확대·저채도/저명도
-            string[] treePaths = { "LaurelDeco/olive_tree", "LaurelDeco/cypress_tree" };
+            string[] treePaths = { "LaurelDeco/olive_tree_3color", "LaurelDeco/cypress_tree" };
             float[] treeTargetH = { 9.2f, 10.4f };
             Color treeBgTint = new Color(0.70f, 0.71f, 0.64f, 1f);
             float tx = 4f + (float)rng.NextDouble() * 6f;

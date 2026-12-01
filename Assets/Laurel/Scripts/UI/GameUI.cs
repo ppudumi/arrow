@@ -135,6 +135,7 @@ namespace Laurel
             scale = Screen.height / VH;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
 
+            if (G.State != GameState.Reward) rewardWasOpen = false;
             switch (G.State)
             {
                 case GameState.Title: DrawTitle(); break;
@@ -319,15 +320,135 @@ namespace Laurel
 
         // ───────────── 보상 ─────────────
 
+        private bool rewardWasOpen;
+        private float rewardGlowTimer;
+        private Texture2D goldCoinTex;
+        private readonly List<CoinParticle> coinParticles = new List<CoinParticle>();
+
+        private struct CoinParticle
+        {
+            public Vector2 pos;
+            public Vector2 vel;
+            public float size;
+            public float spin;
+            public float spinSpeed;
+            public float life;
+            public float maxLife;
+        }
+
+        private void SpawnRewardCoinBurst(Vector2 origin)
+        {
+            if (goldCoinTex == null)
+            {
+                goldCoinTex = Resources.Load<Texture2D>("LaurelUI/gold_coin");
+                if (goldCoinTex != null) goldCoinTex.filterMode = FilterMode.Point;
+            }
+            coinParticles.Clear();
+            for (int i = 0; i < 36; i++)
+            {
+                float ang = UnityEngine.Random.Range(-Mathf.PI * 0.92f, -Mathf.PI * 0.08f);
+                float spd = UnityEngine.Random.Range(420f, 1020f);
+                float maxLife = UnityEngine.Random.Range(0.85f, 1.35f);
+                coinParticles.Add(new CoinParticle
+                {
+                    pos = origin + new Vector2(UnityEngine.Random.Range(-220f, 220f), UnityEngine.Random.Range(-60f, 60f)),
+                    vel = new Vector2(Mathf.Cos(ang) * spd, Mathf.Sin(ang) * spd - UnityEngine.Random.Range(80f, 240f)),
+                    size = UnityEngine.Random.Range(58f, 92f),
+                    spin = UnityEngine.Random.Range(0f, Mathf.PI * 2f),
+                    spinSpeed = UnityEngine.Random.Range(9f, 18f),
+                    life = maxLife,
+                    maxLife = maxLife
+                });
+            }
+        }
+
+        private void UpdateAndDrawCoinParticles()
+        {
+            if (coinParticles.Count == 0 || goldCoinTex == null) return;
+            bool repaint = Event.current.type == EventType.Repaint;
+            float dt = repaint ? Mathf.Min(Time.unscaledDeltaTime, 0.05f) : 0f;
+            var prev = GUI.color;
+
+            for (int i = coinParticles.Count - 1; i >= 0; i--)
+            {
+                var p = coinParticles[i];
+                if (repaint)
+                {
+                    p.life -= dt;
+                    if (p.life <= 0f)
+                    {
+                        coinParticles.RemoveAt(i);
+                        continue;
+                    }
+                    p.vel.y += 1280f * dt;
+                    p.pos += p.vel * dt;
+                    p.spin += p.spinSpeed * dt;
+                    coinParticles[i] = p;
+                }
+
+                float alpha = Mathf.Clamp01(p.life / (p.maxLife * 0.35f));
+                float w = Mathf.Max(p.size * 0.18f, p.size * Mathf.Abs(Mathf.Cos(p.spin)));
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.DrawTexture(new Rect(p.pos.x - w * 0.5f, p.pos.y - p.size * 0.5f, w, p.size), goldCoinTex, ScaleMode.StretchToFill);
+            }
+            GUI.color = prev;
+        }
+
         private void DrawReward()
         {
             var rw = G.Reward;
             if (rw == null) return;
+            var r = new Rect(VW * 0.5f - 700, 40, 1400, 1000);
+            if (!rewardWasOpen)
+            {
+                rewardWasOpen = true;
+                rewardGlowTimer = 0.75f;
+                if (rw.arrows != null && rw.arrows.Count > 0)
+                    SpawnRewardCoinBurst(r.center);
+            }
+            if (Event.current.type == EventType.Repaint && rewardGlowTimer > 0f)
+                rewardGlowTimer = Mathf.Max(0f, rewardGlowTimer - Time.unscaledDeltaTime);
+
             Rect(new Rect(0, 0, VW, VH), new Color(0, 0, 0, 0.72f));
             // 세로형 화살 카드가 들어가도록 패널을 위아래로 넓게 쓴다
-            var r = new Rect(VW * 0.5f - 700, 40, 1400, 1000);
-            if (statusPanelTex != null) GUI.DrawTexture(r, statusPanelTex, ScaleMode.StretchToFill);
-            else Panel(r, 0.95f);
+
+            if (rewardGlowTimer > 0f && Art.Soft != null && Art.Soft.texture != null)
+            {
+                float u = 1f - (rewardGlowTimer / 0.75f);
+                float ease = 1f - (1f - u) * (1f - u);
+                float fade = 1f - u;
+                var prev = GUI.color;
+                // 패널 뒤로 퍼지는 황금빛 후광
+                float hw = Mathf.Lerp(900f, 2200f, ease);
+                float hh = Mathf.Lerp(700f, 1550f, ease);
+                GUI.color = new Color(1f, 0.84f, 0.25f, 0.85f * fade);
+                GUI.DrawTexture(new Rect(r.center.x - hw * 0.5f, r.center.y - hh * 0.5f, hw, hh), Art.Soft.texture, ScaleMode.StretchToFill);
+                GUI.color = prev;
+            }
+
+            bool hasArrows = rw.arrows != null && rw.arrows.Count > 0;
+            if (!hasArrows)
+            {
+                if (statusPanelTex != null) GUI.DrawTexture(r, statusPanelTex, ScaleMode.StretchToFill);
+                else Panel(r, 0.95f);
+            }
+
+            // 동전 파티클 버스트는 화살 보상 카드 뒤에서 터지도록 카드 전에 그린다
+            UpdateAndDrawCoinParticles();
+
+            if (rewardGlowTimer > 0f && Art.Soft != null && Art.Soft.texture != null)
+            {
+                float u = 1f - (rewardGlowTimer / 0.75f);
+                float fade2 = Mathf.Pow(1f - u, 1.8f);
+                var prev = GUI.color;
+                // 열릴 때 화면을 감싸는 황금빛 플래시 & 상단 광채
+                Rect(new Rect(0, 0, VW, VH), new Color(1f, 0.90f, 0.42f, 0.28f * fade2));
+                float bw = Mathf.Lerp(600f, 1700f, u);
+                float bh = Mathf.Lerp(420f, 1150f, u);
+                GUI.color = new Color(1f, 0.94f, 0.58f, 0.55f * fade2);
+                GUI.DrawTexture(new Rect(r.center.x - bw * 0.5f, r.center.y - bh * 0.5f, bw, bh), Art.Soft.texture, ScaleMode.StretchToFill);
+                GUI.color = prev;
+            }
 
             float padX = 56f, padTop = 48f, padBottom = 52f;
             Text(new Rect(r.x + padX, r.y + padTop, 1000, 48), $"<b><color=#F5D27A>{rw.title}</color></b>", header);
@@ -420,6 +541,43 @@ namespace Laurel
             return n;
         }
 
+        private static Texture2D s_cardAuraTex;
+
+        private static Texture2D EnsureCardAuraTex()
+        {
+            if (s_cardAuraTex != null) return s_cardAuraTex;
+            const int w = 96, h = 144;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color32[w * h];
+            // 카드 본체 영역(내부 u:0.18~0.82, v:0.14~0.86)에서 바깥으로 부드럽게 퍼지는 사각 아우라
+            const float halfInnerX = 0.32f;
+            const float halfInnerY = 0.36f;
+            const float maxDistX = 0.50f - halfInnerX;
+            const float maxDistY = 0.50f - halfInnerY;
+            for (int y = 0; y < h; y++)
+            {
+                float ny = Mathf.Abs((y + 0.5f) / h - 0.5f);
+                float dy = Mathf.Max(0f, (ny - halfInnerY) / maxDistY);
+                for (int x = 0; x < w; x++)
+                {
+                    float nx = Mathf.Abs((x + 0.5f) / w - 0.5f);
+                    float dx = Mathf.Max(0f, (nx - halfInnerX) / maxDistX);
+                    float d = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy));
+                    float a = Mathf.Pow(1f - d, 1.55f);
+                    byte ab = (byte)Mathf.RoundToInt(a * 255f);
+                    px[y * w + x] = new Color32(255, 255, 255, ab);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            s_cardAuraTex = tex;
+            return s_cardAuraTex;
+        }
+
         /// <summary>
         /// 금색 장식 테두리의 세로형 화살 카드. 위: 화살 이름 / 가운데: 능력 설명 / 아래: 보유 수량.
         /// 카드 전체 또는 아래 버튼을 눌러 선택한다.
@@ -433,23 +591,25 @@ namespace Laurel
             if (hover) card.y -= CardPixel * 2f; // 살짝 떠오름
 
             var oldColor = GUI.color;
-            var glow = Art.Soft.texture;
-            if (glow != null)
+            var auraTex = EnsureCardAuraTex();
+            if (auraTex != null)
             {
                 Color rCol = DB.RarityColors[Mathf.Clamp(d.rarity, 0, DB.RarityColors.Length - 1)];
-                float pulse = d.rarity >= 2 ? (0.9f + 0.1f * Mathf.Sin(Time.unscaledTime * (2.2f + d.rarity * 0.5f))) : 1f;
+                float pulse = 0.88f + 0.12f * Mathf.Sin(Time.unscaledTime * (2.4f + d.rarity * 0.6f));
                 float selMul = selectable ? 1f : 0.45f;
-                float baseAlpha = (0.24f + d.rarity * 0.06f) * selMul * pulse;
-                float glowPadX = size.x * (hover ? 0.28f : 0.20f);
-                float glowPadY = size.y * (hover ? 0.18f : 0.13f);
-                GUI.color = new Color(rCol.r, rCol.g, rCol.b, baseAlpha + (hover ? 0.22f : 0f));
-                GUI.DrawTexture(new Rect(card.x - glowPadX, card.y - glowPadY, size.x + glowPadX * 2f, size.y + glowPadY * 2f), glow);
-                if (hover || d.rarity >= 2)
-                {
-                    float innerAlpha = (hover ? 0.28f : 0.14f + (d.rarity - 2) * 0.04f) * selMul * pulse;
-                    GUI.color = new Color(rCol.r, rCol.g, rCol.b, innerAlpha);
-                    GUI.DrawTexture(new Rect(card.x - glowPadX * 0.5f, card.y - glowPadY * 0.5f, size.x + glowPadX, size.y + glowPadY), glow);
-                }
+                float padX = size.x * (hover ? 0.24f : 0.19f);
+                float padY = size.y * (hover ? 0.17f : 0.14f);
+
+                // 바깥쪽으로 넓게 퍼지는 등급별 빛 아우라
+                float outerAlpha = Mathf.Clamp01((0.62f + d.rarity * 0.10f) * selMul * pulse + (hover ? 0.22f : 0f));
+                GUI.color = new Color(rCol.r, rCol.g, rCol.b, outerAlpha);
+                GUI.DrawTexture(new Rect(card.x - padX, card.y - padY, size.x + padX * 2f, size.y + padY * 2f), auraTex, ScaleMode.StretchToFill);
+
+                // 카드 테두리 바로 바깥쪽 밝은 빛 림
+                float rimAlpha = Mathf.Clamp01((0.46f + d.rarity * 0.10f + (hover ? 0.25f : 0f)) * selMul * pulse);
+                Color rimCol = Color.Lerp(rCol, Color.white, 0.30f);
+                GUI.color = new Color(rimCol.r, rimCol.g, rimCol.b, rimAlpha);
+                GUI.DrawTexture(new Rect(card.x - padX * 0.55f, card.y - padY * 0.55f, size.x + padX * 1.10f, size.y + padY * 1.10f), auraTex, ScaleMode.StretchToFill);
             }
             GUI.color = selectable ? oldColor : new Color(0.72f, 0.7f, 0.68f, 1f);
             GUI.DrawTexture(card, ArrowCardArt.Frame);
@@ -705,6 +865,14 @@ namespace Laurel
             if (StatusBtn(new Rect(x, btnY, bw, btnH), "타이틀로")) G.GoTitle();
 
             Text(new Rect(r.x, r.yMax + 6f, r.width, 32f), "로비 수련장: 오른쪽 허수아비에게 고른 궁술 조합을 시험해 볼 수 있습니다.", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter }, new Color(0.92f, 0.88f, 0.76f));
+
+            if (G.Combat != null && G.Combat.Active)
+            {
+                InitHudArt();
+                EnsureHudStyles();
+                DrawTopLeftOwnedArrows(G.Combat, HudX, 34f);
+                DrawBottomLeftDropHud();
+            }
         }
 
         private void DrawNectarTree()

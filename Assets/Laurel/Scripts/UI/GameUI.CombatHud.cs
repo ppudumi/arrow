@@ -489,8 +489,9 @@ namespace Laurel
             const float arrowW = 38f, arrowH = 9f;
             const int perRow = 10;
             int cap = Mathf.Max(1, c.MaxQuiverCapacity);
-            var queue = c.Quiver != null ? c.Quiver.Order : null;
-            int count = queue != null ? queue.Count : 0;
+            var slots = c.Quiver != null ? c.Quiver.Slots : null;
+            int slotCount = slots != null ? slots.Count : 0;
+            int cursor = c.Quiver != null && c.Quiver.Count > 0 ? c.Quiver.Cursor : -1;
 
             Matrix4x4 prevMatrix = GUI.matrix;
             for (int i = 0; i < cap; i++)
@@ -499,14 +500,25 @@ namespace Laurel
                 int row = i / perRow;
                 float slotX = startX + col * (cellW + gapX);
                 float slotY = startY + row * (cellH + gapY);
+                bool isCursor = i == cursor;
 
-                // 화살통 최대 수용량만큼 검은 직사각형 슬롯 그리기
+                // 화살통 최대 수용량만큼 검은 직사각형 슬롯 그리기 (현재 발사 칸은 금색 테두리 강조)
                 GUI.matrix = prevMatrix;
-                Rect(new Rect(slotX - 1f, slotY - 1f, cellW + 2f, cellH + 2f), new Color(0.22f, 0.2f, 0.18f, 0.85f));
-                Rect(new Rect(slotX, slotY, cellW, cellH), new Color(0.05f, 0.05f, 0.06f, 0.92f));
+                if (isCursor)
+                {
+                    Rect(new Rect(slotX - 2f, slotY - 2f, cellW + 4f, cellH + 4f), new Color(1f, 0.86f, 0.25f, 1f));
+                    Rect(new Rect(slotX, slotY, cellW, cellH), new Color(0.14f, 0.12f, 0.08f, 0.96f));
+                    var curSt = new GUIStyle(tiny) { fontSize = 11, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperCenter };
+                    OutlinedText(new Rect(slotX, slotY - 13f, cellW, 14f), "▼", curSt, new Color(1f, 0.88f, 0.30f));
+                }
+                else
+                {
+                    Rect(new Rect(slotX - 1f, slotY - 1f, cellW + 2f, cellH + 2f), new Color(0.22f, 0.2f, 0.18f, 0.85f));
+                    Rect(new Rect(slotX, slotY, cellW, cellH), new Color(0.05f, 0.05f, 0.06f, 0.92f));
+                }
 
-                if (i >= count) continue;
-                var b = queue[i];
+                if (i >= slotCount) continue;
+                var b = slots[i];
                 if (b == null || b.Card == null) continue;
 
                 var d = b.Card.Def;
@@ -525,46 +537,85 @@ namespace Laurel
                 Rect(new Rect(x - 1f, y - 1f, arrowW + 2f, arrowH + 2f), edgeCol);
                 Rect(new Rect(x, y, arrowW - 7f, arrowH), ScreenColor(baseCol));
                 Rect(new Rect(x + arrowW - 7f, y, 7f, arrowH), ScreenColor(tipCol));
+
+                if (b.Card.testNumber > 0)
+                {
+                    GUI.matrix = prevMatrix;
+                    var numSt = new GUIStyle(tiny) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerRight };
+                    OutlinedText(new Rect(slotX + 2f, slotY + 2f, cellW - 5f, cellH - 3f), b.Card.testNumber.ToString(), numSt, new Color(1f, 0.92f, 0.55f));
+                }
             }
             GUI.matrix = prevMatrix;
+        }
+
+        private Texture2D hudSlotFrameTex;
+        private GUIStyle hudSlotFrameStyle;
+
+        private void DrawHudSlotFrame(Rect r)
+        {
+            if (hudSlotFrameTex == null)
+            {
+                hudSlotFrameTex = Resources.Load<Texture2D>("LaurelUI/hud_slot_frame");
+                if (hudSlotFrameTex != null) hudSlotFrameTex.filterMode = FilterMode.Point;
+            }
+            if (hudSlotFrameTex == null)
+            {
+                Panel(r, 0.86f);
+                return;
+            }
+            if (hudSlotFrameStyle == null)
+            {
+                hudSlotFrameStyle = new GUIStyle
+                {
+                    border = new RectOffset(14, 14, 14, 14),
+                    normal = { background = hudSlotFrameTex }
+                };
+            }
+            if (Event.current.type == EventType.Repaint)
+            {
+                var prev = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f, 0.96f);
+                hudSlotFrameStyle.Draw(r, false, false, false, false);
+                GUI.color = prev;
+            }
         }
 
         private void DrawBottomLeftDropHud()
         {
             // 위 줄: 선택한 보조무기(회수 방식) + 화살통
-            var subSlot = new Rect(20f, VH - 212f, 114f, 90f);
-            var quivSlot = new Rect(subSlot.xMax + 8f, subSlot.y, 114f, 90f);
+            var subSlot = new Rect(20f, VH - 216f, 122f, 94f);
+            var quivSlot = new Rect(subSlot.xMax + 8f, subSlot.y, 122f, 94f);
             DrawRetrievalSlot(subSlot);
             DrawQuiverSlot(quivSlot);
 
             EnsureHudStyles();
-            var r = new Rect(20f, VH - 114f, 152f, 90f);
-            Panel(r, 0.82f);
-            OutlinedText(new Rect(r.x + 12f, r.y + 16f, r.width - 24f, 30f), $"LV. {G.DisplayLevel}", hudLvStyle, new Color(0.55f, 0.96f, 1f));
-            Bar(new Rect(r.x + 12f, r.y + 52f, r.width - 24f, 10f), G.DisplayExpInLevel / 100f, new Color(0.35f, 0.92f, 1f), new Color(0.08f, 0.1f, 0.14f, 0.9f));
+            var r = new Rect(20f, VH - 114f, 160f, 94f);
+            DrawHudSlotFrame(r);
+            OutlinedText(new Rect(r.x + 14f, r.y + 18f, r.width - 28f, 30f), $"LV. {G.DisplayLevel}", hudLvStyle, new Color(0.55f, 0.96f, 1f));
+            Bar(new Rect(r.x + 14f, r.y + 54f, r.width - 28f, 10f), G.DisplayExpInLevel / 100f, new Color(0.35f, 0.92f, 1f), new Color(0.08f, 0.1f, 0.14f, 0.9f));
 
             // 옆 아이템 슬롯
-            var slot = new Rect(r.xMax + 8f, r.y, 76f, 90f);
-            Panel(slot, 0.86f);
+            var slot = new Rect(r.xMax + 8f, r.y, 84f, 94f);
+            DrawHudSlotFrame(slot);
             var item = G.Combat != null ? G.Combat.EquippedItem : null;
             string keyLabel = item != null ? item.KeyHint : "E";
-            OutlinedText(new Rect(slot.x + 6f, slot.y + 4f, 24f, 20f), keyLabel, hudSlotKeyStyle, new Color(0.95f, 0.9f, 0.65f));
+            OutlinedText(new Rect(slot.x + 10f, slot.y + 8f, 24f, 20f), keyLabel, hudSlotKeyStyle, new Color(0.95f, 0.9f, 0.65f));
 
             if (item is BombItem)
             {
                 // 폭탄 아이콘 (진한 검붉은 직사각형 + 붉은 신관)
-                var iconBody = new Rect(slot.x + 18f, slot.y + 30f, 40f, 26f);
+                var iconBody = new Rect(slot.x + 22f, slot.y + 32f, 40f, 26f);
                 Rect(iconBody, ScreenColor(new Color(0.24f, 0.04f, 0.06f, 1f)));
                 Rect(new Rect(iconBody.xMax - 12f, iconBody.y + 5f, 9f, 7f), ScreenColor(new Color(0.95f, 0.18f, 0.14f, 1f)));
-                OutlinedText(new Rect(slot.x + 4f, slot.yMax - 26f, slot.width - 8f, 22f), item.Name, hudSlotNameStyle, Color.white);
+                OutlinedText(new Rect(slot.x + 8f, slot.yMax - 28f, slot.width - 16f, 22f), item.Name, hudSlotNameStyle, Color.white);
             }
             else if (item != null)
             {
-                OutlinedText(new Rect(slot.x + 4f, slot.y + 32f, slot.width - 8f, 26f), item.Name, hudSlotNameStyle, Color.white);
+                OutlinedText(new Rect(slot.x + 8f, slot.y + 34f, slot.width - 16f, 26f), item.Name, hudSlotNameStyle, Color.white);
             }
             else
             {
-                OutlinedText(new Rect(slot.x + 4f, slot.y + 34f, slot.width - 8f, 24f), "비어있음", hudSlotEmptyStyle, new Color(0.6f, 0.6f, 0.6f));
+                OutlinedText(new Rect(slot.x + 8f, slot.y + 36f, slot.width - 16f, 24f), "비어있음", hudSlotEmptyStyle, new Color(0.6f, 0.6f, 0.6f));
             }
         }
 
@@ -602,21 +653,21 @@ namespace Laurel
 
         private void DrawRetrievalSlot(Rect slot)
         {
-            Panel(slot, 0.86f);
+            DrawHudSlotFrame(slot);
             var style = G.Combat != null ? G.Combat.RetrievalType : RetrievalStyle.Orpheus;
             string keyHint = style == RetrievalStyle.Ares
                 ? "우클릭"
                 : ((style == RetrievalStyle.Orpheus || style == RetrievalStyle.Demeter || style == RetrievalStyle.Zeus) ? "R" : "패시브");
-            OutlinedText(new Rect(slot.x + 6f, slot.y + 3f, 52f, 18f), keyHint, hudMiniLeftStyle, new Color(0.75f, 0.92f, 1f));
-            OutlinedText(new Rect(slot.xMax - 54f, slot.y + 3f, 48f, 18f), "보조무기", hudMiniRightStyle, new Color(0.7f, 0.7f, 0.7f));
+            OutlinedText(new Rect(slot.x + 10f, slot.y + 8f, 52f, 18f), keyHint, hudMiniLeftStyle, new Color(0.75f, 0.92f, 1f));
+            OutlinedText(new Rect(slot.xMax - 58f, slot.y + 8f, 48f, 18f), "보조무기", hudMiniRightStyle, new Color(0.7f, 0.7f, 0.7f));
 
             var tex = LoadToolIcon(RetrievalResourcePath(style));
             if (tex != null)
             {
-                GUI.DrawTexture(new Rect(slot.x + (slot.width - 44f) * 0.5f, slot.y + 20f, 44f, 44f), tex, ScaleMode.ScaleToFit);
+                GUI.DrawTexture(new Rect(slot.x + (slot.width - 44f) * 0.5f, slot.y + 22f, 44f, 44f), tex, ScaleMode.ScaleToFit);
             }
             string shortName = RetrievalShortName(style);
-            OutlinedText(new Rect(slot.x + 4f, slot.yMax - 24f, slot.width - 8f, 20f), shortName, hudMiniBottomStyle, Color.white);
+            OutlinedText(new Rect(slot.x + 8f, slot.yMax - 28f, slot.width - 16f, 20f), shortName, hudMiniBottomStyle, Color.white);
         }
 
         private static string RetrievalResourcePath(RetrievalStyle s)
@@ -647,18 +698,18 @@ namespace Laurel
 
         private void DrawQuiverSlot(Rect slot)
         {
-            Panel(slot, 0.86f);
+            DrawHudSlotFrame(slot);
             var q = G.CurrentQuiver;
             string capLabel = $"{QuiverStats.ArrowCount(q)}발";
-            OutlinedText(new Rect(slot.x + 6f, slot.y + 3f, 44f, 18f), capLabel, hudMiniLeftStyle, new Color(1f, 0.88f, 0.45f));
-            OutlinedText(new Rect(slot.xMax - 50f, slot.y + 3f, 44f, 18f), "화살통", hudMiniRightStyle, new Color(0.7f, 0.7f, 0.7f));
+            OutlinedText(new Rect(slot.x + 10f, slot.y + 8f, 44f, 18f), capLabel, hudMiniLeftStyle, new Color(1f, 0.88f, 0.45f));
+            OutlinedText(new Rect(slot.xMax - 54f, slot.y + 8f, 44f, 18f), "화살통", hudMiniRightStyle, new Color(0.7f, 0.7f, 0.7f));
 
             var tex = LoadToolIcon(QuiverStats.ResourcePath(q));
             if (tex != null)
             {
-                GUI.DrawTexture(new Rect(slot.x + (slot.width - 44f) * 0.5f, slot.y + 20f, 44f, 44f), tex, ScaleMode.ScaleToFit);
+                GUI.DrawTexture(new Rect(slot.x + (slot.width - 44f) * 0.5f, slot.y + 22f, 44f, 44f), tex, ScaleMode.ScaleToFit);
             }
-            OutlinedText(new Rect(slot.x + 4f, slot.yMax - 24f, slot.width - 8f, 20f), QuiverStats.ShortName(q), hudMiniBottomStyle, Color.white);
+            OutlinedText(new Rect(slot.x + 8f, slot.yMax - 28f, slot.width - 16f, 20f), QuiverStats.ShortName(q), hudMiniBottomStyle, Color.white);
         }
 
         // ── 양피지 퀘스트 패널 ──

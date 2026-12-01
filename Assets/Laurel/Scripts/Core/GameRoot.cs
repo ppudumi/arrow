@@ -494,7 +494,11 @@ namespace Laurel
             var stats = run.ComputeStats(Profile);
             var startArrows = DB.Balance.player.startArrows;
             int baseCount = run.quiver == QuiverType.Basic ? startArrows.Length : QuiverStats.ArrowCount(run.quiver);
-            for (int i = 0; i < baseCount; i++) run.AddCard(i < startArrows.Length ? startArrows[i] : 0);
+            for (int i = 0; i < baseCount; i++)
+            {
+                var card = run.AddCard(i < startArrows.Length ? startArrows[i] : 0);
+                if (i < 6) card.testNumber = i + 1;
+            }
             for (int i = 0; i < stats.extraStartArrows; i++) run.AddCard(0);
             Avatar.ApplyStats(stats, true);
         }
@@ -1124,7 +1128,11 @@ namespace Laurel
             PracticeRun.quiver = CurrentQuiver;
             var stats = PracticeRun.ComputeStats(Profile);
             int arrowCount = QuiverStats.ArrowCount(CurrentQuiver) + stats.extraStartArrows;
-            for (int i = 0; i < arrowCount; i++) PracticeRun.AddCard(0);
+            for (int i = 0; i < arrowCount; i++)
+            {
+                var card = PracticeRun.AddCard(0);
+                if (i < 6) card.testNumber = i + 1;
+            }
             Avatar.ApplyStats(stats, true);
             Combat.BeginRound(Room, PracticeRun, PracticeRun.launch, PracticeRun.retrieval);
         }
