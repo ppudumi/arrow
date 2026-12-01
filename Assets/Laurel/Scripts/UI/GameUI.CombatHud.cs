@@ -298,7 +298,8 @@ namespace Laurel
                 Bar(new Rect(VW * 0.5f - 410, 194, 820, 20), b.Hp / b.MaxHp, new Color(0.9f, 0.3f, 0.35f), new Color(0.15f, 0.05f, 0.05f));
             }
 
-            // 5) 유물: 오른쪽 위
+            // 5) 유물 & 타일 윤곽선 토글: 오른쪽 위
+            DrawTopRightTileOutlineToggle();
             DrawTopRightRelics();
 
             // 6) 좌하단 HUD (회수 방식 · 화살통 · 레벨/골드 · 아이템)
@@ -380,10 +381,62 @@ namespace Laurel
             }
             else if (G.Run != null) DrawDeckStrip(G.Run);
 
-            // 유물: 오른쪽 위 (상태 패널이 빠진 자리)
+            // 유물 & 타일 윤곽선 토글: 오른쪽 위
+            DrawTopRightTileOutlineToggle();
             DrawTopRightRelics();
 
             DrawBottomLeftDropHud();
+        }
+
+        private void DrawTopRightTileOutlineToggle()
+        {
+            const float boxW = 228f, boxH = 66f;
+            float x = VW - boxW - 20f;
+            float y = 18f;
+            var boxRect = new Rect(x, y, boxW, boxH);
+            bool on = RandomMapGenerator.TileOutlineEnabled;
+            Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-9999f, -9999f);
+
+            Panel(boxRect, 0.85f);
+
+            // 상단: ON / OFF 토글
+            var toggleRect = new Rect(x + 8f, y + 6f, boxW - 16f, 26f);
+            if (toggleRect.Contains(mouse)) Rect(toggleRect, new Color(1f, 1f, 1f, 0.08f));
+            var st = new GUIStyle(small) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            Color col = on ? Color.white : new Color(0.65f, 0.65f, 0.65f);
+            OutlinedText(toggleRect, $"타일 윤곽선: {(on ? "ON" : "OFF")}", st, col);
+            if (GUI.Button(toggleRect, GUIContent.none, GUIStyle.none))
+                RandomMapGenerator.SetTileOutlineEnabled(!on);
+
+            // 하단: 두께(1~3px) & 농도(20~100%) 조절
+            var lblSt = new GUIStyle(tiny) { fontSize = 14, alignment = TextAnchor.MiddleCenter };
+            float rowY = y + 36f;
+
+            var tMinus = new Rect(x + 8f, rowY, 22f, 22f);
+            var tLabel = new Rect(x + 30f, rowY, 62f, 22f);
+            var tPlus  = new Rect(x + 92f, rowY, 22f, 22f);
+            Panel(tMinus, tMinus.Contains(mouse) ? 0.98f : 0.7f);
+            Panel(tPlus, tPlus.Contains(mouse) ? 0.98f : 0.7f);
+            OutlinedText(tMinus, "-", lblSt, Color.white);
+            OutlinedText(tLabel, $"{RandomMapGenerator.TileOutlineThickness}px", lblSt, new Color(0.9f, 0.9f, 0.9f));
+            OutlinedText(tPlus, "+", lblSt, Color.white);
+            if (GUI.Button(tMinus, GUIContent.none, GUIStyle.none))
+                RandomMapGenerator.SetTileOutlineThickness(RandomMapGenerator.TileOutlineThickness - 1);
+            if (GUI.Button(tPlus, GUIContent.none, GUIStyle.none))
+                RandomMapGenerator.SetTileOutlineThickness(RandomMapGenerator.TileOutlineThickness + 1);
+
+            var aMinus = new Rect(x + 120f, rowY, 22f, 22f);
+            var aLabel = new Rect(x + 142f, rowY, 56f, 22f);
+            var aPlus  = new Rect(x + 198f, rowY, 22f, 22f);
+            Panel(aMinus, aMinus.Contains(mouse) ? 0.98f : 0.7f);
+            Panel(aPlus, aPlus.Contains(mouse) ? 0.98f : 0.7f);
+            OutlinedText(aMinus, "-", lblSt, Color.white);
+            OutlinedText(aLabel, $"{Mathf.RoundToInt(RandomMapGenerator.TileOutlineAlpha * 100f)}%", lblSt, new Color(0.9f, 0.9f, 0.9f));
+            OutlinedText(aPlus, "+", lblSt, Color.white);
+            if (GUI.Button(aMinus, GUIContent.none, GUIStyle.none))
+                RandomMapGenerator.SetTileOutlineAlpha(RandomMapGenerator.TileOutlineAlpha - 0.2f);
+            if (GUI.Button(aPlus, GUIContent.none, GUIStyle.none))
+                RandomMapGenerator.SetTileOutlineAlpha(RandomMapGenerator.TileOutlineAlpha + 0.2f);
         }
 
         private void DrawTopRightRelics()
@@ -392,7 +445,7 @@ namespace Laurel
 
             const float padX = 14f, padY = 10f, panelW = 312f, rowH = 28f, headerH = 30f;
             float panelX = VW - panelW - 20f;
-            float panelY = 18f;
+            float panelY = 92f;
 
             var items = new List<RelicDef>();
             foreach (var id in G.Run.relics)

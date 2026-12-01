@@ -67,6 +67,90 @@ namespace Laurel
         }
 
         /// <summary>지정 방향(dir) 부채꼴로 흩어지는 먼지 파티클을 생성합니다.</summary>
+        private static Sprite leafSprite;
+        private static readonly Color[] OliveLeafColors =
+        {
+            new Color(0.56f, 0.66f, 0.55f, 1f),
+            new Color(0.36f, 0.46f, 0.34f, 1f),
+            new Color(0.77f, 0.83f, 0.74f, 1f),
+            new Color(0.22f, 0.31f, 0.20f, 1f)
+        };
+
+        /// <summary>화살이 나뭇잎을 스칠 때 화살 위치에서 올리브 나뭇잎이 흩날리며 떨어진다.</summary>
+        public static void LeafFlutter(Vector2 pos, Vector2 arrowDir, int count = 4)
+        {
+            if (I == null) return;
+            if (leafSprite == null)
+            {
+                const int w = 8, h = 5;
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                var px = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        float nx = (x - 3.5f) / 3.5f;
+                        float ny = (y - 2.0f) / 2.0f;
+                        bool inside = (nx * nx * 0.75f + ny * ny) <= 1f;
+                        px[y * w + x] = inside ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                    }
+                tex.SetPixels32(px);
+                tex.Apply();
+                leafSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 24f, 0, SpriteMeshType.FullRect);
+            }
+
+            Vector2 dir = arrowDir.sqrMagnitude > 0.0001f ? arrowDir.normalized : Vector2.right;
+            for (int i = 0; i < count; i++)
+            {
+                var go = new GameObject("LeafFx");
+                go.transform.position = (Vector3)(pos + Random.insideUnitCircle * 0.16f);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = leafSprite;
+                sr.color = OliveLeafColors[Random.Range(0, OliveLeafColors.Length)];
+                sr.sortingOrder = 18;
+                float scale = Random.Range(0.75f, 1.25f);
+                go.transform.localScale = new Vector3(scale, scale, 1f);
+
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                Vector2 v = dir * Random.Range(0.8f, 2.6f) + perp * Random.Range(-2.4f, 2.4f) + Vector2.up * Random.Range(0.5f, 1.8f);
+                go.AddComponent<LeafFlutterAnim>().Init(sr, v, Random.Range(0.65f, 1.15f));
+            }
+        }
+
+        private class LeafFlutterAnim : MonoBehaviour
+        {
+            private SpriteRenderer sr;
+            private Vector2 vel;
+            private float life, maxLife, phase, spin;
+
+            public void Init(SpriteRenderer r, Vector2 v, float duration)
+            {
+                sr = r;
+                vel = v;
+                maxLife = duration;
+                life = duration;
+                phase = Random.Range(0f, Mathf.PI * 2f);
+                spin = Random.Range(-320f, 320f);
+            }
+
+            private void Update()
+            {
+                float dt = Time.deltaTime;
+                life -= dt;
+                if (life <= 0f || sr == null) { Destroy(gameObject); return; }
+
+                vel.x *= Mathf.Exp(-2.2f * dt);
+                vel.y = Mathf.Max(-2.2f, vel.y - 4.8f * dt);
+                float sway = Mathf.Sin(Time.time * 7.5f + phase) * 1.3f;
+                transform.position += new Vector3((vel.x + sway) * dt, vel.y * dt, 0f);
+                transform.Rotate(0f, 0f, spin * dt);
+
+                float alpha = Mathf.Clamp01(life / (maxLife * 0.35f));
+                var c = sr.color;
+                c.a = alpha;
+                sr.color = c;
+            }
+        }
+
         public static void DirectionalDust(Vector2 pos, Vector2 dir, Color color, int count = 8, float spreadDeg = 44f, float speed = 4.6f, float size = 0.24f, float life = 0.34f, float gravity = -0.8f)
         {
             if (I == null) return;
@@ -588,7 +672,19 @@ namespace Laurel
                 off = (Vector3)Random.insideUnitCircle * shake;
                 shake = Mathf.Max(0f, shake - dt * 2.5f);
             }
-            transform.position = new Vector3(basePos.x, basePos.y, -10f) + off;
+            Vector3 finalPos = new Vector3(basePos.x, basePos.y, -10f) + off;
+            if (Cam != null && Screen.height > 0)
+            {
+                int pxSize = Mathf.Max(1, PixelRenderEffect.GlobalPixelSize);
+                int pxH = Mathf.Max(36, Screen.height / pxSize);
+                float unitPerPx = (2f * Cam.orthographicSize) / pxH;
+                if (unitPerPx > 0.00001f)
+                {
+                    finalPos.x = Mathf.Round(finalPos.x / unitPerPx) * unitPerPx;
+                    finalPos.y = Mathf.Round(finalPos.y / unitPerPx) * unitPerPx;
+                }
+            }
+            transform.position = finalPos;
         }
 
         private static Vector2 GetMouseScreenPos()

@@ -694,17 +694,15 @@ namespace Laurel
             if (lobbyBarTex != null) GUI.DrawTexture(r, lobbyBarTex, ScaleMode.StretchToFill);
             else Panel(r, 0.9f);
 
-            float padX = 44f, btnY = r.y + 22f, btnH = 60f, bw = 228f, gap = 15f;
+            float padX = 44f, btnY = r.y + 22f, btnH = 60f, bw = 283f, gap = 20f;
             float x = r.x + padX;
             if (StatusBtn(new Rect(x, btnY, bw, btnH), "출정 (1스테이지)")) { G.StartRun(); return; }
             x += bw + gap;
             if (StatusBtn(new Rect(x, btnY, bw, btnH), $"넥타르 강화 ({G.Profile.nectar})")) G.OpenPanel(GameState.NectarTree);
             x += bw + gap;
-            if (StatusBtn(new Rect(x, btnY, bw, btnH), "궁술 선택")) G.OpenPanel(GameState.ArcherySelect);
-            x += bw + gap;
             if (StatusBtn(new Rect(x, btnY, bw, btnH), "기록")) G.OpenPanel(GameState.Records);
             x += bw + gap;
-            if (StatusBtn(new Rect(x, btnY, 220f, btnH), "타이틀로")) G.GoTitle();
+            if (StatusBtn(new Rect(x, btnY, bw, btnH), "타이틀로")) G.GoTitle();
 
             Text(new Rect(r.x, r.yMax + 6f, r.width, 32f), "로비 수련장: 오른쪽 허수아비에게 고른 궁술 조합을 시험해 볼 수 있습니다.", new GUIStyle(small) { alignment = TextAnchor.MiddleCenter }, new Color(0.92f, 0.88f, 0.76f));
         }

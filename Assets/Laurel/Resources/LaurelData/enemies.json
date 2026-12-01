@@ -11,7 +11,13 @@
     { "id": "cupid",     "name": "작은 큐피드",   "ai": "flyer",   "hp": 6,  "speed": 4.2, "damage": 10, "w": 0.8, "h": 0.8, "color": "#F8BBD0", "gold": 5, "special": "빠르게 날아다님" },
     { "id": "harpy",     "name": "하르피아",      "ai": "shooter", "hp": 8,  "speed": 2.6, "damage": 11, "w": 1.0, "h": 1.0, "color": "#BA68C8", "gold": 5, "p1": 2.0, "p2": 10, "fly": true, "special": "공중에서 깃털을 던짐" },
     { "id": "golem",     "name": "월계수 골렘",   "ai": "charger", "hp": 15, "speed": 1.6, "damage": 14, "w": 1.5, "h": 1.6, "color": "#6D8B3A", "gold": 7, "p1": 10, "p2": 0.8, "special": "단단하고 묵직하게 돌진" },
-    { "id": "thorn",     "name": "가시 덩굴",     "ai": "turret",  "hp": 10, "speed": 0,   "damage": 11, "w": 1.0, "h": 1.3, "color": "#558B2F", "gold": 6, "p1": 2.4, "p2": 9, "p3": 5, "special": "제자리에서 다섯 갈래 가시를 쏨" }
+    { "id": "thorn",     "name": "가시 덩굴",     "ai": "turret",  "hp": 10, "speed": 0,   "damage": 11, "w": 1.0, "h": 1.3, "color": "#558B2F", "gold": 6, "p1": 2.4, "p2": 9, "p3": 5, "special": "제자리에서 다섯 갈래 가시를 쏨" },
+    { "id": "slime",       "name": "슬라임",      "ai": "slime",       "hp": 24, "speed": 2.7, "damage": 8,  "w": 0.95, "h": 0.78, "color": "#73EB6B", "gold": 3, "special": "가까이 가면 공격하고 벽에 막히면 점프" },
+    { "id": "large_slime", "name": "대형 슬라임", "ai": "large_slime", "hp": 54, "speed": 2.0, "damage": 12, "w": 1.65, "h": 1.35, "color": "#45C452", "gold": 7, "p1": 3, "special": "죽으면 슬라임 3마리로 분열" },
+    { "id": "spider",      "name": "동굴 거미",   "ai": "spider",      "hp": 18, "speed": 4.1, "damage": 7,  "w": 0.90, "h": 0.72, "color": "#BF9EEB", "gold": 3, "special": "근처에서 따라오며 벽을 기고 닿으면 피해" },
+    { "id": "large_spider","name": "대형 거미",   "ai": "large_spider","hp": 46, "speed": 3.0, "damage": 11, "w": 1.50, "h": 1.20, "color": "#8E5EC9", "gold": 7, "p1": 8.0, "p2": 3.5, "special": "시간이 지나면 거미 3마리가 나오는 알을 낳음" },
+    { "id": "minotaur",    "name": "미노타우로스","ai": "minotaur",    "hp": 100,"speed": 4.0, "damage": 15, "w": 1.60, "h": 1.70, "color": "#C96B4B", "gold": 15, "special": "돌진 휘두르기와 대점프 내려찍기" },
+    { "id": "warlock",     "name": "워록",        "ai": "warlock",     "hp": 42, "speed": 2.5, "damage": 14, "w": 1.00, "h": 1.40, "color": "#9B59B6", "gold": 12, "special": "유령 투사체를 날리는 원거리 적" }
   ],
   "bosses": [
     { "id": "phaeton",  "name": "거대한 뱀 파에톤",    "hp": 17,  "damage": 14, "color": "#4E7D3A", "nectar": 3, "intro": "델포이를 휘감은 거대한 뱀이 고개를 든다." },

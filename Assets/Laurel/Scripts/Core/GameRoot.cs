@@ -146,6 +146,7 @@ namespace Laurel
             if (rig == null) rig = cam.gameObject.AddComponent<CameraRig>();
             rig.Init();
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
+            if (cam.GetComponent<PixelRenderEffect>() == null) cam.gameObject.AddComponent<PixelRenderEffect>();
 
             gameObject.AddComponent<Sfx>();
             var fxGo = new GameObject("Fx");

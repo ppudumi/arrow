@@ -6,6 +6,7 @@ Shader "Laurel/PixelOutline"
         _OutlineColor ("Outline Color", Color) = (0, 0, 0, 1)
         _Thickness ("Outline Thickness", Float) = 1
         _OutlineOnly ("Outline Only", Float) = 0
+        _Grayscale ("Grayscale", Float) = 0
     }
     SubShader
     {
@@ -39,6 +40,7 @@ Shader "Laurel/PixelOutline"
             fixed4 _OutlineColor;
             float _Thickness;
             float _OutlineOnly;
+            float _Grayscale;
 
             v2f vert(appdata v)
             {
@@ -51,7 +53,19 @@ Shader "Laurel/PixelOutline"
             fixed4 frag(v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv);
-                if (c.a > 0.1) return _OutlineOnly > 0.5 ? fixed4(0, 0, 0, 0) : c;
+                if (c.a > 0.1)
+                {
+                    if (_OutlineOnly > 0.5) return fixed4(0, 0, 0, 0);
+                    if (_Grayscale > 0.5)
+                    {
+                        fixed g = dot(c.rgb, fixed3(0.299, 0.587, 0.114));
+                        #ifndef UNITY_COLORSPACE_GAMMA
+                            g = LinearToGammaSpace(fixed3(g, g, g)).r;
+                        #endif
+                        c.rgb = fixed3(g, g, g);
+                    }
+                    return c;
+                }
 
                 int r = (int)round(_Thickness);
                 if (r <= 0) return fixed4(0, 0, 0, 0);

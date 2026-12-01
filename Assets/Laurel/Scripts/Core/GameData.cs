@@ -91,6 +91,23 @@ namespace Laurel
 
     [Serializable] public class EnemyFile { public List<EnemyDef> enemies = new List<EnemyDef>(); public List<BossDef> bosses = new List<BossDef>(); }
 
+    [Serializable]
+    public class DecorDef
+    {
+        public string id;
+        public string name;
+        public string resourcePath;
+        public float weight = 1f;
+        public float worldHeight = 2f;
+        public int minFlatWidth = 2;
+        public float minSpacing = 2.5f;
+        public int sortingOrder = -2;
+        public bool allowFlipX = true;
+        public bool allowOnPlatform = true;
+    }
+
+    [Serializable] public class DecorFile { public List<DecorDef> decors = new List<DecorDef>(); }
+
     [Serializable] public class MixWeights { public int C = 50, R = 20, S = 15, F = 15; }
 
     [Serializable]
@@ -233,6 +250,7 @@ namespace Laurel
         public static readonly Dictionary<string, RelicDef> Relics = new Dictionary<string, RelicDef>();
         public static readonly Dictionary<string, EnemyDef> Enemies = new Dictionary<string, EnemyDef>();
         public static readonly Dictionary<string, BossDef> Bosses = new Dictionary<string, BossDef>();
+        public static readonly List<DecorDef> Decors = new List<DecorDef>();
         public static readonly List<StageDef> Stages = new List<StageDef>();
         public static readonly List<NectarNodeDef> NectarNodes = new List<NectarNodeDef>();
         public static readonly Dictionary<string, NectarNodeDef> NectarById = new Dictionary<string, NectarNodeDef>();
@@ -265,7 +283,7 @@ namespace Laurel
         public static void Load()
         {
             LoadErrors.Clear();
-            Arrows.Clear(); ArrowPool.Clear(); Relics.Clear(); Enemies.Clear(); Bosses.Clear();
+            Arrows.Clear(); ArrowPool.Clear(); Relics.Clear(); Enemies.Clear(); Bosses.Clear(); Decors.Clear();
             Stages.Clear(); NectarNodes.Clear(); NectarById.Clear(); Story.Clear();
 
             var af = Read<ArrowFile>("arrows");
@@ -302,6 +320,9 @@ namespace Laurel
 
             var st = Read<StoryFile>("story");
             if (st != null) foreach (var s in st.scenes) Story[s.id] = s;
+
+            var df = Read<DecorFile>("decors");
+            if (df != null && df.decors != null) Decors.AddRange(df.decors);
 
             Validate();
             Loaded = true;

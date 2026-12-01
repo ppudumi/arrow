@@ -95,9 +95,23 @@ namespace Laurel
 
         private static Rect Uv(float x, float y, float w, float h) => new Rect(x / 512f, y / 512f, w / 512f, h / 512f);
 
+        public static Stage1Controller Current { get; private set; }
+
         private void Awake()
         {
+            Current = this;
             if (shopRoom != null) shopRoom.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (Current == this) Current = null;
+        }
+
+        public void RegisterSpawnedEnemy(Enemy e)
+        {
+            if (e != null && !activeEnemies.Contains(e))
+                activeEnemies.Add(e);
         }
 
         public void BeginStage(GameRoot g) => BeginStage(g, true);
@@ -204,6 +218,8 @@ namespace Laurel
                 {
                     if (root != null && root.PlayerGO != null) mapGenerator.player = root.PlayerGO.transform;
                     mapGenerator.Generate(node.seed);
+                    Physics2D.SyncTransforms();
+                    yield return new WaitForFixedUpdate();
                     var d = mapGenerator.Data;
                     if (d != null && root != null && root.Room != null)
                     {
@@ -309,53 +325,120 @@ namespace Laurel
                 }
             }
 
-            // 전투 / 엘리트 / 보스 (첫 노드는 무조건 미노타우르 1마리, 이후 노드는 랜덤 배치)
+            // 전투 / 엘리트 / 보스 (초반은 슬라임·거미 3배 위주 + 1층 이후 대형 슬라임/대형 거미, 후반(3층 이후)부터 미노타우르·워록 등장, 마지막은 보스)
             nodeHadCombat = true;
             var spawnRng = new System.Random(node.seed ^ 0x3A71F);
             int extra = (StageLoop > 0 && node.type != NodeType.Boss && node.layer > 0) ? Mathf.Min(2, StageLoop) : 0;
-            int baseCount = node.type == NodeType.Boss ? 1 : (node.layer == 0 ? 2 : (node.type == NodeType.Elite ? 4 : spawnRng.Next(4, 8)));
+            int baseCount = node.type == NodeType.Boss ? 1 : (node.layer == 0 ? 3 : (node.type == NodeType.Elite ? 4 : spawnRng.Next(4, 7)));
             int count = baseCount + extra * 2;
             float loopHpMul = 1f + StageLoop * 0.45f;
-            float hpMul = 0.5f * (node.type == NodeType.Boss ? 2.2f : (node.type == NodeType.Elite ? 1.5f : 1f)) * loopHpMul;
-            float scaleMul = node.type == NodeType.Boss ? 1.35f : (node.type == NodeType.Elite ? 1.15f : 1f);
+            bool eliteNode = node.type == NodeType.Elite;
+            float hpMul = (node.type == NodeType.Boss ? 1.1f : (eliteNode ? 0.75f : 0.55f)) * loopHpMul;
+            float dmgMul = 1f + StageLoop * 0.25f;
+            float scaleMul = node.type == NodeType.Boss ? 1.35f : (eliteNode ? 1.15f : 1f);
+
+            bool lateStage = node.layer >= 3;
+            int heavySlots = node.type == NodeType.Boss ? 1 : (lateStage ? Mathf.Max(1, count / 2) : (eliteNode && node.layer >= 2 ? 1 : 0));
+            int largeSlots = node.type == NodeType.Boss ? 0 : (node.layer >= 1 ? (eliteNode ? 2 : 1) : 0);
 
             for (int i = 0; i < count; i++)
             {
                 if (node.type == NodeType.Boss)
                 {
-                    SpawnMinotour(PickEnemySpawn(d, i, count), hpMul, scaleMul);
+                    SpawnFromTable("minotaur", PickEnemySpawn(d, i, count), hpMul, dmgMul, scaleMul, false);
                     continue;
                 }
 
                 Vector2 pos = PickRandomEnemySpawn(d, spawnRng);
-                bool pickWarlock = warlockTemplate != null && (minotourTemplate == null || spawnRng.Next(2) == 0);
-                if (pickWarlock) SpawnWarlock(pos, hpMul, scaleMul);
-                else SpawnMinotour(pos, hpMul, scaleMul);
+                if (i < heavySlots && (minotourTemplate != null || warlockTemplate != null))
+                {
+                    string heavyId = (warlockTemplate != null && (minotourTemplate == null || spawnRng.Next(2) == 0)) ? "warlock" : "minotaur";
+                    SpawnFromTable(heavyId, pos, hpMul, dmgMul, scaleMul, eliteNode);
+                }
+                else if (i < heavySlots + largeSlots)
+                {
+                    string largeId = spawnRng.Next(2) == 0 ? "large_spider" : "large_slime";
+                    SpawnFromTable(largeId, pos, hpMul, dmgMul, 1f, eliteNode && i == heavySlots);
+                }
+                else
+                {
+                    // 슬라임과 거미 3배 스폰
+                    for (int k = 0; k < 3; k++)
+                    {
+                        Vector2 swarmPos = k == 0 ? pos : PickRandomEnemySpawn(d, spawnRng);
+                        string lightId = spawnRng.Next(2) == 0 ? "spider" : "slime";
+                        SpawnFromTable(lightId, swarmPos, hpMul, dmgMul, 1f, eliteNode && i == 0 && k == 0);
+                    }
+                }
             }
+        }
+
+        /// <summary>enemies.json(DB.Enemies) 테이블에서 적 정의를 꺼내 1스테이지 적을 생성한다.</summary>
+        private Enemy SpawnFromTable(string enemyId, Vector2 pos, float hpMul, float dmgMul, float scaleMul, bool elite)
+        {
+            EnemyDef def = null;
+            if (DB.Enemies != null) DB.Enemies.TryGetValue(enemyId, out def);
+
+            if (enemyId == "minotaur")
+                return SpawnMinotour(pos, def, hpMul, dmgMul, scaleMul);
+            if (enemyId == "warlock")
+                return SpawnWarlock(pos, def, hpMul, dmgMul, scaleMul);
+
+            if (enemyId == "spider" || enemyId == "large_spider")
+                return SpawnSpider(pos, enemyId, hpMul, dmgMul, elite);
+
+            return SpawnSlime(pos, enemyId, hpMul, dmgMul, elite);
+        }
+
+        private SlimeEnemy SpawnSlime(Vector2 pos, string enemyId, float hpMul, float dmgMul, bool elite)
+        {
+            var go = new GameObject(enemyId == "large_slime" ? "LargeSlimeEnemy" : "SlimeEnemy");
+            go.transform.position = pos + Vector2.up * (enemyId == "large_slime" ? 0.72f : 0.42f);
+            var s = go.AddComponent<SlimeEnemy>();
+            s.SetupStage1(root?.Room, enemyId, hpMul, dmgMul, elite);
+            activeEnemies.Add(s);
+            return s;
+        }
+
+        private SpiderEnemy SpawnSpider(Vector2 pos, string enemyId, float hpMul, float dmgMul, bool elite)
+        {
+            var go = new GameObject(enemyId == "large_spider" ? "LargeSpiderEnemy" : "SpiderEnemy");
+            go.transform.position = pos + Vector2.up * (enemyId == "large_spider" ? 0.65f : 0.40f);
+            var sp = go.AddComponent<SpiderEnemy>();
+            sp.SetupStage1(root?.Room, enemyId, hpMul, dmgMul, elite);
+            activeEnemies.Add(sp);
+            return sp;
         }
 
         private static Vector2 PickRandomEnemySpawn(RandomMapData d, System.Random rng)
         {
             int minX = Mathf.Clamp(d.spawn.x + 10, 4, d.width - 5);
             int maxX = Mathf.Max(minX + 1, d.width - 4);
-            var candidates = new List<Vector2>();
+            var wideCandidates = new List<Vector2>();
+            var fallbackCandidates = new List<Vector2>();
             for (int attempt = 0; attempt < 24; attempt++)
             {
                 int x = rng.Next(minX, maxX);
                 for (int y = d.height - 2; y >= 1; y--)
                 {
                     if (d.solid[x, y - 1] && !d.solid[x, y] && !d.solid[x, y + 1])
-                        candidates.Add(new Vector2(x + 0.5f, y + 0.05f));
+                    {
+                        var pt = new Vector2(x + 0.5f, y + 0.12f);
+                        if (!d.solid[x - 1, y] && !d.solid[x + 1, y]) wideCandidates.Add(pt);
+                        else fallbackCandidates.Add(pt);
+                    }
                 }
-                if (candidates.Count > 0)
-                    return candidates[rng.Next(candidates.Count)];
+                if (wideCandidates.Count > 0)
+                    return wideCandidates[rng.Next(wideCandidates.Count)];
             }
+            if (fallbackCandidates.Count > 0)
+                return fallbackCandidates[rng.Next(fallbackCandidates.Count)];
             return PickEnemySpawn(d, 0, 1);
         }
 
-        private void SpawnWarlock(Vector2 pos, float hpMul, float scaleMul)
+        private WarlockEnemy SpawnWarlock(Vector2 pos, EnemyDef def, float hpMul, float dmgMul, float scaleMul)
         {
-            if (warlockTemplate == null) return;
+            if (warlockTemplate == null) return null;
             var go = Instantiate(warlockTemplate.gameObject, pos, Quaternion.identity);
             go.name = "WarlockEnemy";
             go.transform.localScale = Vector3.one * scaleMul;
@@ -363,9 +446,16 @@ namespace Laurel
             var w = go.GetComponent<WarlockEnemy>();
             if (w != null)
             {
-                w.maxHp *= hpMul;
+                if (def != null)
+                {
+                    w.maxHp = def.hp * hpMul;
+                    w.ghostDamage = def.damage * dmgMul;
+                    if (def.gold > 0) w.dropGold = def.gold;
+                }
+                else w.maxHp *= hpMul;
                 activeEnemies.Add(w);
             }
+            return w;
         }
 
         private static Vector2 PickEnemySpawn(RandomMapData d, int index, int count)
@@ -381,9 +471,9 @@ namespace Laurel
             return new Vector2(d.spawn.x + 8f, d.spawn.y + 0.5f);
         }
 
-        private void SpawnMinotour(Vector2 pos, float hpMul, float scaleMul)
+        private MinotourEnemy SpawnMinotour(Vector2 pos, EnemyDef def, float hpMul, float dmgMul, float scaleMul)
         {
-            if (minotourTemplate == null) return;
+            if (minotourTemplate == null) return null;
             var go = Instantiate(minotourTemplate.gameObject, pos, Quaternion.identity);
             go.name = "MinotourEnemy";
             go.transform.localScale = Vector3.one * scaleMul;
@@ -391,9 +481,16 @@ namespace Laurel
             var mino = go.GetComponent<MinotourEnemy>();
             if (mino != null)
             {
-                mino.maxHp *= hpMul;
+                if (def != null)
+                {
+                    mino.maxHp = def.hp * hpMul;
+                    mino.attackDamage = def.damage * dmgMul;
+                    if (def.gold > 0) mino.dropGold = def.gold;
+                }
+                else mino.maxHp *= hpMul;
                 activeEnemies.Add(mino);
             }
+            return mino;
         }
 
         private void ClearSpawnedEnemies()

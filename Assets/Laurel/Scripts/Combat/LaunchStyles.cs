@@ -68,15 +68,10 @@ namespace Laurel
         }
     }
 
-    /// <summary>직사/곡사 발사 공통: 쿨타임 없이 누르고 있는 동안 차징(0.7초), 떼거나 최대 차징 시 발사</summary>
+    /// <summary>직사/곡사 발사 공통: 선택한 발사 방식의 발사 간격(BaseInterval·공속·활시위 배율)에 맞춰 발사</summary>
     public abstract class ProjectileLaunch : LaunchBehaviour
     {
-        public const float ChargeDuration = 0.7f;
         public const float ChargeMaxSpeedAdd = 22f;
-        public bool Charging { get; private set; }
-        public float ChargeElapsed { get; private set; }
-        public override bool IsCharging => Charging;
-        public override float ChargeProgress => Charging ? (IsPlayerDashing ? 1f : Mathf.Clamp01(ChargeElapsed / ChargeDuration)) : 0f;
 
         protected ProjectileLaunch(PlayerCombat c) : base(c) { }
         protected virtual float GravityFor(ArrowDef def) => 0f;
@@ -84,33 +79,19 @@ namespace Laurel
 
         public override void Tick(CombatInput input, float dt)
         {
+            AdvanceDraw(dt);
+            if (!(input.fireDown || input.fireHeld)) return;
             var next = combat.Quiver.Peek();
-            if (!Charging)
-            {
-                if (!input.fireDown) return;
-                if (next == null) { combat.EmptyQuiverFeedback(); return; }
-                Charging = true;
-                ChargeElapsed = 0f;
-                if (!input.fireUp) return;
-            }
-
-            if (next == null) { Charging = false; ChargeElapsed = 0f; return; }
-
-            if (input.fireHeld && !input.fireUp)
-            {
-                ChargeElapsed += dt;
-                if (ChargeElapsed < ChargeDuration) return;
-            }
-
-            float chargeRatio = IsPlayerDashing ? 1f : Mathf.Clamp01(ChargeElapsed / ChargeDuration);
-            Charging = false;
-            ChargeElapsed = 0f;
+            if (next == null) { if (input.fireDown) combat.EmptyQuiverFeedback(); return; }
+            if (!IsReady) return;
 
             Vector2 dir = combat.AimDirectionFrom(combat.MuzzlePosition, input.aimWorld);
-            float dmgMul = 1f + 1.5f * chargeRatio;
-            float speedAdd = ChargeMaxSpeedAdd * chargeRatio;
-            var fired = combat.FireFront(dir, GravityFor(next.Card.Def), cd => HitResolver.NormalDamage(cd, combat.Attack) * dmgMul, speedAdd);
-            if (fired.Count > 0) OnFired();
+            var fired = combat.FireFront(dir, GravityFor(next.Card.Def));
+            if (fired.Count > 0)
+            {
+                ResetDraw();
+                OnFired();
+            }
         }
     }
 

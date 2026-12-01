@@ -233,6 +233,7 @@ namespace Laurel
             Retriever = null;
             Active = false;
             Room = null;
+            if (aimReticleSr != null) aimReticleSr.enabled = false;
         }
 
         public void Log(string msg)
@@ -269,11 +270,13 @@ namespace Laurel
                 input.fireUp = true;
             }
             CurrentInput = input;
+            UpdateAimAssistReticle(inputEnabled ? input.aimWorld : Vector2.zero, inputEnabled);
 
             Launcher.Tick(input, dt);
             Retriever.Tick(input, dt);
             EquippedItem?.Tick(dt);
-            if (input.discardDown && !(Retriever is AresPull && input.rightClickDown)) Discard();
+            if (input.rightClickDown) SendFrontArrowToBack();
+            if (input.discardDown) Discard();
             if (input.bombDown && EquippedItem != null) EquippedItem.TryUse(this, input.aimWorld);
             TickPebbles(dt);
 
@@ -308,7 +311,6 @@ namespace Laurel
                 input.fireHeld = m.leftButton.isPressed;
                 input.fireUp = m.leftButton.wasReleasedThisFrame;
                 input.rightClickDown = m.rightButton.wasPressedThisFrame;
-                input.discardDown = input.rightClickDown;
             }
             if (k != null)
             {
@@ -340,11 +342,109 @@ namespace Laurel
             return m;
         }
 
-        public Vector2 AimDirectionFrom(Vector2 origin, Vector2 aimWorld)
+        private SpriteRenderer aimReticleSr;
+        private static Sprite aimReticleSprite;
+
+        private Enemy FindAimAssistTarget(Vector2 origin, Vector2 aimWorld, out Vector2 rawDir)
         {
             Vector2 d = aimWorld - origin;
             if (d.sqrMagnitude < 0.0001f) d = Aim != null && !Aim.IsFacingRight ? Vector2.left : Vector2.right;
-            return d.normalized;
+            rawDir = d.normalized;
+
+            if (!PixelRenderEffect.AimAssistEnabled || Room == null || Room.IsPlayerHidden)
+                return null;
+
+            const float maxAngleDeg = 16f;
+            const float maxRange = 22f;
+            Enemy best = null;
+            float bestScore = float.MaxValue;
+
+            for (int i = 0; i < Room.Enemies.Count; i++)
+            {
+                var e = Room.Enemies[i];
+                if (e == null || !e.IsAlive) continue;
+                Vector2 toEnemy = (Vector2)e.Center - origin;
+                float dist = toEnemy.magnitude;
+                if (dist < 0.05f || dist > maxRange) continue;
+
+                float angle = Vector2.Angle(rawDir, toEnemy / dist);
+                float cursorDist = Vector2.Distance(aimWorld, e.Center);
+                if (angle > maxAngleDeg && cursorDist > 1.8f) continue;
+
+                if (Physics2D.Linecast(origin, e.Center, Layers.TerrainMask).collider != null) continue;
+
+                float score = angle + cursorDist * 2.5f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = e;
+                }
+            }
+            return best;
+        }
+
+        private void UpdateAimAssistReticle(Vector2 aimWorld, bool show)
+        {
+            Enemy target = show ? FindAimAssistTarget(MuzzlePosition, aimWorld, out _) : null;
+            if (target == null)
+            {
+                if (aimReticleSr != null) aimReticleSr.enabled = false;
+                return;
+            }
+            if (aimReticleSr == null)
+            {
+                var go = new GameObject("AimAssistReticle");
+                aimReticleSr = go.AddComponent<SpriteRenderer>();
+                aimReticleSr.sortingOrder = 25;
+                aimReticleSr.color = new Color(1f, 0.85f, 0.35f, 0.92f);
+                if (aimReticleSprite == null) aimReticleSprite = GetSimpleReticleSprite();
+                aimReticleSr.sprite = aimReticleSprite;
+            }
+            if (aimReticleSr.sprite == null)
+            {
+                aimReticleSr.enabled = false;
+                return;
+            }
+            aimReticleSr.enabled = true;
+            aimReticleSr.transform.position = new Vector3(target.Center.x, target.Center.y, -0.1f);
+            float pulse = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 7f);
+            aimReticleSr.transform.localScale = new Vector3(pulse, pulse, 1f);
+            aimReticleSr.transform.localRotation = Quaternion.identity;
+        }
+
+        private static Sprite GetSimpleReticleSprite()
+        {
+            const int size = 19;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[size * size];
+            int c = size / 2;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - c;
+                    float dy = y - c;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool ring = r >= 5.2f && r <= 6.5f;
+                    bool tickX = (y == c) && (Mathf.Abs(dx) >= 4f && Mathf.Abs(dx) <= 8f);
+                    bool tickY = (x == c) && (Mathf.Abs(dy) >= 4f && Mathf.Abs(dy) <= 8f);
+                    px[y * size + x] = (ring || tickX || tickY) ? new Color32(255, 255, 255, 255) : new Color32(0, 0, 0, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 16f, 0, SpriteMeshType.FullRect);
+        }
+
+        public Vector2 AimDirectionFrom(Vector2 origin, Vector2 aimWorld)
+        {
+            Enemy best = FindAimAssistTarget(origin, aimWorld, out var rawDir);
+            if (best == null) return rawDir;
+            const float maxAngleDeg = 16f;
+            Vector2 targetDir = ((Vector2)best.Center - origin).normalized;
+            float targetAngle = Vector2.Angle(rawDir, targetDir);
+            float blend = targetAngle <= 9f ? 1f : Mathf.InverseLerp(maxAngleDeg, 9f, targetAngle);
+            return Vector2.Lerp(rawDir, targetDir, Mathf.Clamp01(blend)).normalized;
         }
 
         public void PlayFireFeedback(Vector2 direction)
@@ -572,6 +672,17 @@ namespace Laurel
         }
 
         // ───────────── 버리기 ─────────────
+
+        public bool SendFrontArrowToBack()
+        {
+            if (Quiver == null || Quiver.Count == 0) { EmptyQuiverFeedback(); return false; }
+            if (Quiver.Count == 1) return false;
+            var front = Quiver.Peek();
+            if (!Quiver.SendFrontToBack()) return false;
+            Sfx.Play("ui", 0.45f, 1.15f);
+            Log($"화살 넘기기: {front.Label} → 맨 뒤");
+            return true;
+        }
 
         public bool Discard()
         {

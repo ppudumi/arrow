@@ -197,6 +197,18 @@ MonoBehaviour:
   autoGenerateOnStart: 0
   tilemap: {fileID: 1260903702}
   terrainTile: {fileID: 11400000, guid: be1b26d46b12742ea8eacd243b07ed98, type: 2}
+  backTilemap: {fileID: 0}
+  backFillTiles:
+  - {fileID: 11400000, guid: 3191ffc343094464685ffdce87bde1c6, type: 2}
+  - {fileID: 11400000, guid: 3e36ef4ce1bb94f45aa0b0738080b24d, type: 2}
+  - {fileID: 11400000, guid: 551354bff1e46e249abcc4f4ab73eea2, type: 2}
+  backTilemapSortingOrder: -5
+  backBackdropSprites:
+  - {fileID: -6347346866523715285, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
+  - {fileID: -1191156522269009185, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
+  - {fileID: -8130623153562809563, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
+  - {fileID: -7003867907445951930, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
+  - {fileID: 6082428788932262605, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
   player: {fileID: 0}
   returnPortal: {fileID: 0}
   cameraRig: {fileID: 0}

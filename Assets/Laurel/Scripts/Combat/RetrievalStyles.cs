@@ -198,7 +198,7 @@ namespace Laurel
             ArrowBody best = FindClosestStoppedArrowToMouse(input.aimWorld);
             UpdateTargetLine(best != null, best != null ? (Vector2)best.transform.position : Vector2.zero);
 
-            if (input.rightClickDown && best != null)
+            if (input.recallDown && best != null)
             {
                 StartDashToArrow(best);
             }

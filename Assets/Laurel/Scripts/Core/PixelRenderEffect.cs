@@ -23,6 +23,8 @@ namespace Laurel
         public const int MaxOutlineThickness = 4;
 
         public static bool IsPointerOverPixelSlider { get; private set; }
+        public static bool AimAssistEnabled { get; set; } = true;
+        public static bool GrayscaleFilterEnabled { get; set; } = false;
         public static int GlobalPixelSize { get; private set; } = 3;
         public static int GlobalOutlineThickness { get; private set; } = 1;
         public static PixelRenderMode GlobalRenderMode { get; private set; } = PixelRenderMode.OutlineOnly;
@@ -43,18 +45,24 @@ namespace Laurel
         public Camera subCam;
 
         private const int PlayerOutlineRenderLayer = 31;
+        private const int EnemyOutlineRenderLayer = 30;
 
         private Camera mainCam;
         private Camera charCam;
         private int savedCullingMask;
         private RenderTexture rt;
         private RenderTexture charRt;
+        private RenderTexture enemyRt;
         private int rtW, rtH;
         private bool draggingPixel;
         private bool draggingOutline;
         private GUIStyle labelStyle;
         private GUIStyle radioLabelStyle;
         private Material outlineMat;
+        private Material enemyOutlineMat;
+        private Material grayscaleMat;
+        private RenderTexture grayRt;
+        private int grayW, grayH;
         private GameObject cachedPlayerGo;
         private Renderer[] cachedRenderers;
         private int cachedChildCount = -1;
@@ -87,7 +95,19 @@ namespace Laurel
 
         private void LateUpdate()
         {
-            if (mainCam == null || subCam == null) return;
+            if (mainCam == null) return;
+            if (subCam == null)
+            {
+                var existing = transform.Find("PixelRenderCam");
+                if (existing != null) subCam = existing.GetComponent<Camera>();
+                if (subCam == null)
+                {
+                    var go = new GameObject("PixelRenderCam");
+                    go.transform.SetParent(transform, false);
+                    subCam = go.AddComponent<Camera>();
+                    subCam.enabled = false;
+                }
+            }
 
             if (globalInitialized)
             {
@@ -97,8 +117,10 @@ namespace Laurel
             }
 
             bool needFullSceneRt = renderMode == PixelRenderMode.FullScene && pixelSize > 1;
+            bool needGrayRt = !needFullSceneRt && GrayscaleFilterEnabled;
             bool needCharRt = renderMode != PixelRenderMode.FullScene || pixelSize > 1;
-            if (!needCharRt)
+            if (!needGrayRt && grayRt != null) { grayRt.Release(); grayRt = null; }
+            if (!needCharRt && !needGrayRt)
             {
                 if (subCam.enabled) subCam.enabled = false;
                 if (mainCam.cullingMask != savedCullingMask) mainCam.cullingMask = savedCullingMask;
@@ -108,10 +130,11 @@ namespace Laurel
             int wantW = Mathf.Max(64, Screen.width / pixelSize);
             int wantH = Mathf.Max(36, Screen.height / pixelSize);
             if (!needFullSceneRt && rt != null) { rt.Release(); rt = null; }
-            if (charRt == null || rtW != wantW || rtH != wantH || (needFullSceneRt && rt == null))
+            if (needCharRt && (charRt == null || enemyRt == null || rtW != wantW || rtH != wantH || (needFullSceneRt && rt == null)))
             {
                 if (rt != null) { rt.Release(); rt = null; }
                 if (charRt != null) { charRt.Release(); charRt = null; }
+                if (enemyRt != null) { enemyRt.Release(); enemyRt = null; }
                 rtW = wantW;
                 rtH = wantH;
                 if (needFullSceneRt)
@@ -129,17 +152,37 @@ namespace Laurel
                     wrapMode = TextureWrapMode.Clamp
                 };
                 charRt.Create();
+                enemyRt = new RenderTexture(rtW, rtH, 16, RenderTextureFormat.ARGB32)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                enemyRt.Create();
+            }
+            if (needGrayRt && (grayRt == null || grayW != Screen.width || grayH != Screen.height))
+            {
+                if (grayRt != null) grayRt.Release();
+                grayW = Screen.width;
+                grayH = Screen.height;
+                grayRt = new RenderTexture(grayW, grayH, 24, RenderTextureFormat.Default)
+                {
+                    filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                grayRt.Create();
             }
 
             subCam.orthographic = mainCam.orthographic;
             subCam.orthographicSize = mainCam.orthographicSize;
 
-            if (needFullSceneRt)
+            if (needFullSceneRt || needGrayRt)
             {
                 subCam.backgroundColor = mainCam.backgroundColor;
                 subCam.clearFlags = mainCam.clearFlags;
-                subCam.cullingMask = savedCullingMask;
-                subCam.targetTexture = rt;
+                subCam.cullingMask = renderMode == PixelRenderMode.PlayerAndOutline
+                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer))
+                    : savedCullingMask;
+                subCam.targetTexture = needFullSceneRt ? rt : grayRt;
                 subCam.enabled = true;
                 mainCam.cullingMask = 0;
             }
@@ -147,11 +190,27 @@ namespace Laurel
             {
                 if (subCam.enabled) subCam.enabled = false;
                 mainCam.cullingMask = renderMode == PixelRenderMode.PlayerAndOutline
-                    ? savedCullingMask & ~(1 << PlayerOutlineRenderLayer)
+                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer))
                     : savedCullingMask;
             }
 
-            RenderPlayerSilhouette();
+            if (needCharRt) RenderPlayerSilhouette();
+        }
+
+        private readonly System.Collections.Generic.List<Enemy> trackedEnemies = new System.Collections.Generic.List<Enemy>();
+
+        private static bool ShouldOutlineRenderer(Renderer r, GameObject rootGo)
+        {
+            if (r == null || r.gameObject == rootGo) return false;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return false;
+            Transform t = r.transform;
+            while (t != null && t != rootGo.transform)
+            {
+                string n = t.name;
+                if (n == "HpBar" || n == "Aura") return false;
+                t = t.parent;
+            }
+            return true;
         }
 
         private void EnsurePlayerRendererCache(GameObject playerGo)
@@ -165,20 +224,60 @@ namespace Laurel
             for (int i = 0; i < cachedRenderers.Length; i++)
             {
                 var r = cachedRenderers[i];
-                if (r != null && r.gameObject != playerGo)
+                if (ShouldOutlineRenderer(r, playerGo))
                     r.gameObject.layer = PlayerOutlineRenderLayer;
+            }
+        }
+
+        private void EnsureEnemyOutlineLayers()
+        {
+            var room = GameRoot.I != null ? GameRoot.I.Room : null;
+            if (room == null) return;
+            var enemies = room.Enemies;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var e = enemies[i];
+                if (e == null || !e.IsAlive) continue;
+                if (!trackedEnemies.Contains(e)) trackedEnemies.Add(e);
+                var renderers = e.GetComponentsInChildren<Renderer>(true);
+                for (int j = 0; j < renderers.Length; j++)
+                {
+                    var r = renderers[j];
+                    if (ShouldOutlineRenderer(r, e.gameObject) && r.gameObject.layer != EnemyOutlineRenderLayer)
+                        r.gameObject.layer = EnemyOutlineRenderLayer;
+                }
+            }
+            for (int i = trackedEnemies.Count - 1; i >= 0; i--)
+            {
+                var e = trackedEnemies[i];
+                if (e == null || !e.IsAlive) trackedEnemies.RemoveAt(i);
             }
         }
 
         private void RestorePlayerLayers()
         {
-            if (cachedRenderers == null) return;
-            for (int i = 0; i < cachedRenderers.Length; i++)
+            if (cachedRenderers != null)
             {
-                var r = cachedRenderers[i];
-                if (r != null && r.gameObject != cachedPlayerGo)
-                    r.gameObject.layer = 0;
+                for (int i = 0; i < cachedRenderers.Length; i++)
+                {
+                    var r = cachedRenderers[i];
+                    if (r != null && r.gameObject != cachedPlayerGo && r.gameObject.layer == PlayerOutlineRenderLayer)
+                        r.gameObject.layer = 0;
+                }
             }
+            for (int i = 0; i < trackedEnemies.Count; i++)
+            {
+                var e = trackedEnemies[i];
+                if (e == null) continue;
+                var renderers = e.GetComponentsInChildren<Renderer>(true);
+                for (int j = 0; j < renderers.Length; j++)
+                {
+                    var r = renderers[j];
+                    if (r != null && r.gameObject != e.gameObject && r.gameObject.layer == EnemyOutlineRenderLayer)
+                        r.gameObject.layer = 0;
+                }
+            }
+            trackedEnemies.Clear();
             cachedRenderers = null;
             cachedPlayerGo = null;
             cachedChildCount = -1;
@@ -187,7 +286,8 @@ namespace Laurel
         private void RenderPlayerSilhouette()
         {
             var playerGo = GameRoot.I != null ? GameRoot.I.PlayerGO : null;
-            if (playerGo == null || !playerGo.activeInHierarchy || charRt == null) return;
+            bool hasPlayer = playerGo != null && playerGo.activeInHierarchy;
+            if (charRt == null) return;
 
             if (charCam == null)
             {
@@ -200,11 +300,19 @@ namespace Laurel
             charCam.orthographicSize = mainCam.orthographicSize;
             charCam.clearFlags = CameraClearFlags.SolidColor;
             charCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+
+            if (hasPlayer) EnsurePlayerRendererCache(playerGo);
             charCam.cullingMask = 1 << PlayerOutlineRenderLayer;
             charCam.targetTexture = charRt;
-
-            EnsurePlayerRendererCache(playerGo);
             charCam.Render();
+
+            EnsureEnemyOutlineLayers();
+            if (enemyRt != null && trackedEnemies.Count > 0)
+            {
+                charCam.cullingMask = 1 << EnemyOutlineRenderLayer;
+                charCam.targetTexture = enemyRt;
+                charCam.Render();
+            }
         }
 
         private bool TryGetPlayerScreenRect(out Rect guiRect, out Rect uvRect)
@@ -248,13 +356,33 @@ namespace Laurel
             GUI.depth = 100;
 
             bool drawFullScene = renderMode == PixelRenderMode.FullScene && pixelSize > 1 && rt != null;
+            bool drawGrayScene = !drawFullScene && GrayscaleFilterEnabled && grayRt != null;
             bool drawCharOverlay = (renderMode != PixelRenderMode.FullScene || pixelSize > 1)
-                && charRt != null && GameRoot.I != null && GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy;
+                && charRt != null && GameRoot.I != null
+                && ((GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy) || trackedEnemies.Count > 0);
 
             if (Event.current.type == EventType.Repaint)
             {
-                if (drawFullScene)
-                    GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), rt, ScaleMode.StretchToFill, false);
+                if (drawFullScene || drawGrayScene)
+                {
+                    var sceneTex = drawFullScene ? rt : grayRt;
+                    if (GrayscaleFilterEnabled)
+                    {
+                        if (grayscaleMat == null)
+                        {
+                            var gsh = Resources.Load<Shader>("LaurelFx/GrayscaleFilter") ?? Shader.Find("Laurel/GrayscaleFilter");
+                            if (gsh != null) grayscaleMat = new Material(gsh);
+                        }
+                        if (grayscaleMat != null)
+                            Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), sceneTex, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, grayscaleMat);
+                        else
+                            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), sceneTex, ScaleMode.StretchToFill, false);
+                    }
+                    else
+                    {
+                        GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), sceneTex, ScaleMode.StretchToFill, false);
+                    }
+                }
 
                 if (drawCharOverlay)
                 {
@@ -263,11 +391,30 @@ namespace Laurel
                         var sh = Resources.Load<Shader>("LaurelFx/PixelOutline") ?? Shader.Find("Laurel/PixelOutline");
                         if (sh != null) outlineMat = new Material(sh);
                     }
-                    if (outlineMat != null && TryGetPlayerScreenRect(out var guiRect, out var uvRect))
+                    if (outlineMat != null && GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy)
                     {
+                        outlineMat.SetColor("_OutlineColor", Color.black);
                         outlineMat.SetFloat("_Thickness", outlineThickness);
                         outlineMat.SetFloat("_OutlineOnly", renderMode == PixelRenderMode.OutlineOnly ? 1f : 0f);
-                        Graphics.DrawTexture(guiRect, charRt, uvRect, 0, 0, 0, 0, outlineMat);
+                        outlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
+                        Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), charRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, outlineMat);
+                    }
+
+                    if (enemyRt != null && trackedEnemies.Count > 0)
+                    {
+                        if (enemyOutlineMat == null)
+                        {
+                            var sh = Resources.Load<Shader>("LaurelFx/PixelOutline") ?? Shader.Find("Laurel/PixelOutline");
+                            if (sh != null) enemyOutlineMat = new Material(sh);
+                        }
+                        if (enemyOutlineMat != null)
+                        {
+                            enemyOutlineMat.SetColor("_OutlineColor", Color.white);
+                            enemyOutlineMat.SetFloat("_Thickness", outlineThickness);
+                            enemyOutlineMat.SetFloat("_OutlineOnly", renderMode == PixelRenderMode.OutlineOnly ? 1f : 0f);
+                            enemyOutlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
+                            Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), enemyRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, enemyOutlineMat);
+                        }
                     }
                 }
             }
@@ -289,7 +436,7 @@ namespace Laurel
             float oy = (Screen.height - VH * scale) * 0.5f;
             GUI.matrix = Matrix4x4.TRS(new Vector3(ox, oy, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
 
-            var panel = new Rect(VW - 296f, 24f, 272f, 224f);
+            var panel = new Rect(VW - 296f, 24f, 272f, 294f);
             GUI.color = new Color(0.08f, 0.07f, 0.06f, 0.9f);
             GUI.DrawTexture(panel, Texture2D.whiteTexture);
             GUI.color = new Color(0.85f, 0.68f, 0.3f, 0.95f);
@@ -324,6 +471,12 @@ namespace Laurel
             DrawRadioOption(panel.x, panel.y + 132f, panel.width, "플레이어의 윤곽선만", PixelRenderMode.OutlineOnly);
             DrawRadioOption(panel.x, panel.y + 160f, panel.width, "플레이어 + 윤곽선", PixelRenderMode.PlayerAndOutline);
             DrawRadioOption(panel.x, panel.y + 188f, panel.width, "기존 상태 유지", PixelRenderMode.FullScene);
+
+            GUI.color = new Color(0.32f, 0.28f, 0.22f, 0.8f);
+            GUI.DrawTexture(new Rect(panel.x + 12f, panel.y + 220f, panel.width - 24f, 1f), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            AimAssistEnabled = DrawCheckboxToggle(panel.x, panel.y + 226f, panel.width, "에임 어시스트", AimAssistEnabled);
+            GrayscaleFilterEnabled = DrawCheckboxToggle(panel.x, panel.y + 256f, panel.width, "흑백 필터", GrayscaleFilterEnabled);
 
             Vector2 mp = Event.current.mousePosition;
             IsPointerOverPixelSlider = panel.Contains(mp) || draggingPixel || draggingOutline;
@@ -361,6 +514,37 @@ namespace Laurel
                 GlobalRenderMode = option;
                 e.Use();
             }
+        }
+
+        private bool DrawCheckboxToggle(float x, float y, float width, string labelText, bool current)
+        {
+            var row = new Rect(x + 12f, y, width - 24f, 28f);
+
+            var box = new Rect(row.x + 2f, row.y + 6f, 16f, 16f);
+            GUI.color = current ? new Color(0.85f, 0.68f, 0.3f, 1f) : new Color(0.45f, 0.42f, 0.38f, 1f);
+            GUI.DrawTexture(box, Texture2D.whiteTexture);
+            GUI.color = new Color(0.12f, 0.1f, 0.09f, 1f);
+            GUI.DrawTexture(new Rect(box.x + 2f, box.y + 2f, 12f, 12f), Texture2D.whiteTexture);
+            if (current)
+            {
+                GUI.color = new Color(0.45f, 0.92f, 0.65f, 1f);
+                GUI.DrawTexture(new Rect(box.x + 4f, box.y + 4f, 8f, 8f), Texture2D.whiteTexture);
+            }
+
+            radioLabelStyle.normal.textColor = current ? new Color(1f, 0.95f, 0.82f) : new Color(0.75f, 0.72f, 0.66f);
+            GUI.color = Color.white;
+            GUI.Label(new Rect(row.x + 26f, row.y, row.width - 70f, row.height), labelText, radioLabelStyle);
+
+            radioLabelStyle.normal.textColor = current ? new Color(0.45f, 0.92f, 0.65f) : new Color(0.85f, 0.45f, 0.42f);
+            GUI.Label(new Rect(row.xMax - 42f, row.y, 42f, row.height), current ? "ON" : "OFF", radioLabelStyle);
+
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && row.Contains(e.mousePosition))
+            {
+                current = !current;
+                e.Use();
+            }
+            return current;
         }
 
         private int DrawIntSlider(float x, float y, float width, string labelText, int value, int minVal, int maxVal, ref bool isDragging)

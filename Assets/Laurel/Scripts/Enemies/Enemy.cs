@@ -317,7 +317,13 @@ namespace Laurel
                 float dir = Mathf.Sign(delta.x);
                 int n = Physics2D.BoxCast(pos, size, 0f, new Vector2(dir, 0f), TerrainFilter, boxHits, Mathf.Abs(delta.x) + 0.02f);
                 float allowed = Mathf.Abs(delta.x);
-                for (int i = 0; i < n; i++) { if (boxHits[i].collider.isTrigger) continue; allowed = Mathf.Min(allowed, Mathf.Max(0f, boxHits[i].distance - 0.02f)); hitWall = true; }
+                for (int i = 0; i < n; i++)
+                {
+                    if (boxHits[i].collider.isTrigger) continue;
+                    if (boxHits[i].distance <= 0.001f && boxHits[i].normal.x * dir >= 0f) continue;
+                    allowed = Mathf.Min(allowed, Mathf.Max(0f, boxHits[i].distance - 0.02f));
+                    hitWall = true;
+                }
                 pos.x += dir * allowed;
             }
             grounded = false;
@@ -327,7 +333,13 @@ namespace Laurel
                 int n = Physics2D.BoxCast(pos, size, 0f, new Vector2(0f, dir), TerrainFilter, boxHits, Mathf.Abs(delta.y) + 0.02f);
                 float allowed = Mathf.Abs(delta.y);
                 bool blocked = false;
-                for (int i = 0; i < n; i++) { if (boxHits[i].collider.isTrigger) continue; allowed = Mathf.Min(allowed, Mathf.Max(0f, boxHits[i].distance - 0.02f)); blocked = true; }
+                for (int i = 0; i < n; i++)
+                {
+                    if (boxHits[i].collider.isTrigger) continue;
+                    if (boxHits[i].distance <= 0.001f && boxHits[i].normal.y * dir >= 0f) continue;
+                    allowed = Mathf.Min(allowed, Mathf.Max(0f, boxHits[i].distance - 0.02f));
+                    blocked = true;
+                }
                 pos.y += dir * allowed;
                 if (blocked)
                 {
@@ -340,6 +352,26 @@ namespace Laurel
                 var b = Room.InnerBounds;
                 pos.x = Mathf.Clamp(pos.x, b.xMin + halfSize.x, b.xMax - halfSize.x);
                 pos.y = Mathf.Clamp(pos.y, b.yMin + halfSize.y, b.yMax - halfSize.y);
+            }
+            // CompositeCollider2D 내부 빈 공간으로 빠진 경우 가장 가까운 빈 칸 위로 탈출
+            var rmg = Stage1Controller.Current != null ? Stage1Controller.Current.mapGenerator : null;
+            var md = rmg != null ? rmg.Data : null;
+            if (md != null)
+            {
+                int gx = Mathf.Clamp(Mathf.FloorToInt(pos.x), 0, md.width - 1);
+                int gy = Mathf.Clamp(Mathf.FloorToInt(pos.y), 0, md.height - 1);
+                if (md.Solid(gx, gy))
+                {
+                    for (int up = 1; up <= 6; up++)
+                    {
+                        if (!md.Solid(gx, gy + up))
+                        {
+                            pos.y = gy + up + halfSize.y + 0.06f;
+                            velocity.y = Mathf.Max(0f, velocity.y);
+                            break;
+                        }
+                    }
+                }
             }
             transform.position = pos;
         }

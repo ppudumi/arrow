@@ -82,6 +82,8 @@ namespace Laurel
         private float waxPeakY;
         private float oilAccum;
         private float dashGhostTimer;
+        private bool inTreeCanopy;
+        private float leafEmitTimer;
         private float smokeTimer;
         private readonly HashSet<Enemy> grazed = new HashSet<Enemy>();
 
@@ -261,6 +263,8 @@ namespace Laurel
             formChanges = 0;
             oilAccum = 0f;
             dashGhostTimer = 0f;
+            inTreeCanopy = false;
+            leafEmitTimer = 0f;
             smokeTimer = 0f;
         }
 
@@ -444,6 +448,23 @@ namespace Laurel
                     Vector2 backDir = LastDirection.sqrMagnitude > 0.0001f ? -LastDirection.normalized : Vector2.left;
                     Fx.DirectionalDust((Vector2)transform.position + backDir * 0.12f, backDir, new Color(0.88f, 0.88f, 0.92f, 0.42f), 1, 22f, 1.4f, 0.22f, 0.34f, -0.7f);
                 }
+
+                if (leafEmitTimer > 0f) leafEmitTimer -= dt;
+                bool insideCanopy = TreeCanopy.ContainsPoint(transform.position);
+                if (insideCanopy)
+                {
+                    if (!inTreeCanopy)
+                    {
+                        Fx.LeafFlutter(transform.position, LastDirection, 5);
+                        leafEmitTimer = 0.045f;
+                    }
+                    else if (leafEmitTimer <= 0f)
+                    {
+                        Fx.LeafFlutter(transform.position, LastDirection, 2);
+                        leafEmitTimer = 0.045f;
+                    }
+                }
+                inTreeCanopy = insideCanopy;
             }
             switch (State)
             {
@@ -806,6 +827,15 @@ namespace Laurel
             var a = order[0];
             order.RemoveAt(0);
             return a;
+        }
+
+        public bool SendFrontToBack()
+        {
+            if (order.Count <= 1) return false;
+            var front = order[0];
+            order.RemoveAt(0);
+            order.Add(front);
+            return true;
         }
 
         public bool Remove(ArrowBody a) => order.Remove(a);
