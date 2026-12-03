@@ -404,6 +404,21 @@ namespace Laurel
             go.AddComponent<TestBombProjectile>().Init(room, velocity, damage, radius);
         }
 
+        /// <summary>토스 코인: 공중에 던져 화살로 맞추면 가장 가까운 적(또는 다른 코인)으로 도탄시킨다.</summary>
+        public static void SpawnTossCoin(Room room, Vector2 pos, Vector2 velocity)
+        {
+            var go = new GameObject("TossCoin");
+            go.layer = Layers.Enemy;
+            go.transform.position = new Vector3(pos.x, pos.y, -0.1f);
+            Art.Quad(go.transform, "Rim", Art.Circle, new Color(0.95f, 0.72f, 0.14f, 1f), new Vector2(0.46f, 0.46f), 25);
+            Art.Quad(go.transform, "Face", Art.Circle, new Color(1f, 0.92f, 0.42f, 1f), new Vector2(0.32f, 0.32f), 26);
+            Art.Quad(go.transform, "Glow", Art.Soft, new Color(1f, 0.90f, 0.35f, 0.55f), new Vector2(0.95f, 0.95f), 24);
+            var col = go.AddComponent<CircleCollider2D>();
+            col.isTrigger = true;
+            col.radius = 0.65f;
+            go.AddComponent<TossCoinProjectile>().Init(room, velocity);
+        }
+
         private static void SpawnOrbBatch(Vector2 pos, int total, bool isExp, Color color, float size)
         {
             if (total <= 0) return;
@@ -943,7 +958,7 @@ namespace Laurel
             else
             {
                 Fx.Burst(center, new Color(1f, 0.38f, 0.14f), 24, 10f, 0.24f, 0.45f, 2f);
-                Sfx.Play("boom", 0.6f);
+                Sfx.Play("bomb_boom", 0.78f);
                 foreach (var e in Object.FindObjectsByType<Enemy>(FindObjectsSortMode.None))
                 {
                     if (e != null && e.IsAlive && e.DistanceFrom(center) <= radius)
@@ -958,6 +973,104 @@ namespace Laurel
             Fx.Burst(center, new Color(1f, 0.85f, 0.28f), 16, 11f, 0.2f, 0.38f, 6f);
             CameraRig.Shake(0.28f);
             Destroy(gameObject);
+        }
+    }
+
+    /// <summary>토스 코인 투사체: 포물선 회전 비행 후 화살/레이저에 맞으면 가장 가까운 적이나 다른 코인으로 도탄시킨다.</summary>
+    public class TossCoinProjectile : MonoBehaviour, ILaserTarget
+    {
+        private Room room;
+        private Vector2 vel;
+        private float life = 2.6f;
+        private float spin;
+        private bool consumed;
+
+        public void Init(Room r, Vector2 initialVel)
+        {
+            room = r;
+            vel = initialVel;
+        }
+
+        public bool TryGetRicochetTarget(out Vector2 targetPos)
+        {
+            Vector2 p = transform.position;
+            TossCoinProjectile bestCoin = null;
+            float bestCoinDist = float.MaxValue;
+            foreach (var c in Object.FindObjectsByType<TossCoinProjectile>(FindObjectsSortMode.None))
+            {
+                if (c == null || c == this || c.consumed) continue;
+                float d = Vector2.Distance(p, c.transform.position);
+                if (d < bestCoinDist && d <= 22f)
+                {
+                    bestCoinDist = d;
+                    bestCoin = c;
+                }
+            }
+            if (bestCoin != null)
+            {
+                targetPos = bestCoin.transform.position;
+                return true;
+            }
+
+            if (room != null)
+            {
+                var nearest = room.NearestEnemy(p, 24f, null);
+                if (nearest != null)
+                {
+                    targetPos = nearest.Center;
+                    return true;
+                }
+            }
+            targetPos = default;
+            return false;
+        }
+
+        public void TakeLaserHit(int hitDamage, bool critical, Vector2 point, Vector2 dir)
+        {
+            if (consumed) return;
+            consumed = true;
+            Vector2 p = transform.position;
+            Fx.Burst(p, new Color(1f, 0.90f, 0.30f), 14, 7.5f, 0.16f, 0.32f, 4f);
+            Fx.WaveRing(p, 0.95f, 0.22f, new Color(1f, 0.92f, 0.42f, 0.95f));
+            Sfx.Play("coin", 0.9f, 1.55f);
+            Destroy(gameObject);
+        }
+
+        private void Update()
+        {
+            if (consumed) return;
+            float dt = Time.deltaTime;
+            life -= dt;
+            if (life <= 0f) { Destroy(gameObject); return; }
+
+            vel.y -= 20f * dt;
+            Vector2 pos = transform.position;
+            Vector2 step = vel * dt;
+            float dist = step.magnitude;
+            if (dist > 0.0001f)
+            {
+                var wallHit = Physics2D.CircleCast(pos, 0.18f, step / dist, dist, Layers.TerrainMask);
+                if (wallHit.collider != null && !wallHit.collider.isTrigger)
+                {
+                    if (wallHit.normal.y > 0.5f && Mathf.Abs(vel.y) < 3.5f)
+                    {
+                        Destroy(gameObject);
+                        return;
+                    }
+                    pos = wallHit.point + wallHit.normal * 0.18f;
+                    if (Mathf.Abs(wallHit.normal.x) > 0.5f) vel.x = -vel.x * 0.6f;
+                    if (Mathf.Abs(wallHit.normal.y) > 0.5f) vel.y = -vel.y * 0.45f;
+                }
+                else
+                {
+                    pos += step;
+                }
+            }
+
+            transform.position = new Vector3(pos.x, pos.y, -0.1f);
+            spin += dt * 16f;
+            float flip = Mathf.Lerp(0.25f, 1f, Mathf.Abs(Mathf.Cos(spin)));
+            transform.localScale = new Vector3(1f, flip, 1f);
         }
     }
 }

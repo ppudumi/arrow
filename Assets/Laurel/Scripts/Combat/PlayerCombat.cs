@@ -19,9 +19,12 @@ namespace Laurel
         public bool bombDown;
     }
 
-    /// <summary>장착 가능한 사용형 아이템 기본 클래스 (예: 폭탄)</summary>
+    public enum ActiveItemType { None, Bomb, TossCoin }
+
+    /// <summary>장착 가능한 사용형 아이템 기본 클래스 (예: 폭탄, 토스 코인)</summary>
     public abstract class ActiveItem
     {
+        public abstract ActiveItemType Type { get; }
         public abstract string Name { get; }
         public abstract string KeyHint { get; }
         public abstract float Cooldown { get; }
@@ -33,6 +36,7 @@ namespace Laurel
     /// <summary>투척 폭탄 아이템 (E키로 사용, 화살로 맞추면 즉시 폭발, 60 피해 + 화염 디버프)</summary>
     public class BombItem : ActiveItem
     {
+        public override ActiveItemType Type => ActiveItemType.Bomb;
         public override string Name => "폭탄";
         public override string KeyHint => "E";
         public override float Cooldown => 0.4f;
@@ -46,6 +50,27 @@ namespace Laurel
             Vector2 launchVel = dir * 15f + Vector2.up * 4.5f;
             Fx.SpawnBomb(combat.Room, origin, launchVel, 60f, 5.2f);
             Sfx.Play("shoot", 0.5f, 0.7f);
+            return true;
+        }
+    }
+
+    /// <summary>토스 코인 아이템 (E키로 공중에 동전을 던져 화살로 맞추면 적에게 도탄)</summary>
+    public class TossCoinItem : ActiveItem
+    {
+        public override ActiveItemType Type => ActiveItemType.TossCoin;
+        public override string Name => "토스 코인";
+        public override string KeyHint => "E";
+        public override float Cooldown => 0.35f;
+
+        public override bool TryUse(PlayerCombat combat, Vector2 aimWorld)
+        {
+            if (combat == null || CooldownRemaining > 0f) return false;
+            CooldownRemaining = Cooldown;
+            Vector2 origin = combat.PlayerCenter + Vector2.up * 0.4f;
+            Vector2 dir = combat.AimDirectionFrom(origin, aimWorld);
+            Vector2 launchVel = new Vector2(dir.x * 10.5f, Mathf.Max(7.5f, dir.y * 7.5f + 8.5f));
+            Fx.SpawnTossCoin(combat.Room, origin, launchVel);
+            Sfx.Play("coin", 0.7f, 1.35f);
             return true;
         }
     }

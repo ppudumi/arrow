@@ -20,7 +20,7 @@ namespace Laurel
         private const float HoverRange = 0.85f;
         private const float GroundArrowPlayerRange = 2.8f;
 
-        private enum PedestalKind { Retrieval, Quiver, Launch, Arrow, EmptyRelic }
+        private enum PedestalKind { Retrieval, Quiver, Launch, ActiveItem, Arrow, EmptyRelic }
 
         private class Pedestal
         {
@@ -28,6 +28,7 @@ namespace Laurel
             public RetrievalStyle retrieval;
             public QuiverType quiver;
             public LaunchStyle launch;
+            public ActiveItemType activeItem;
             public int arrowCode;
             public Vector3 worldPos;
             public SpriteRenderer iconSr;
@@ -44,6 +45,8 @@ namespace Laurel
         private Texture2D parchmentTex;
         private static Sprite arrowDisplaySprite;
         private static Sprite bowDisplaySprite;
+        private static Sprite bombDisplaySprite;
+        private static Sprite coinDisplaySprite;
         private static Texture2D stdArrowSheetTex;
         private static Texture2D mythicArrowSheetTex;
         private static readonly Dictionary<int, Sprite> arrowSheetSpriteCache = new Dictionary<int, Sprite>();
@@ -219,6 +222,63 @@ namespace Laurel
             return bowDisplaySprite;
         }
 
+        private static Sprite GetBombDisplaySprite()
+        {
+            if (bombDisplaySprite != null) return bombDisplaySprite;
+            const int size = 24;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x - 11.5f, dy = y - 10.0f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool body = dist <= 7.2f;
+                    bool rim = dist <= 8.2f && !body;
+                    bool highlight = (x == 8 || x == 9) && (y == 12 || y == 13);
+                    bool fuse = x >= 11 && x <= 14 && y >= 17 && y <= 19;
+                    bool spark = (x >= 14 && x <= 16 && y >= 19 && y <= 21);
+                    if (spark) px[y * size + x] = new Color32(255, 85, 45, 255);
+                    else if (fuse) px[y * size + x] = new Color32(210, 175, 120, 255);
+                    else if (highlight) px[y * size + x] = new Color32(140, 60, 68, 255);
+                    else if (body) px[y * size + x] = new Color32(68, 16, 22, 255);
+                    else if (rim) px[y * size + x] = new Color32(25, 10, 12, 255);
+                    else px[y * size + x] = new Color32(0, 0, 0, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            bombDisplaySprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 26f, 0, SpriteMeshType.FullRect);
+            return bombDisplaySprite;
+        }
+
+        private static Sprite GetCoinDisplaySprite()
+        {
+            if (coinDisplaySprite != null) return coinDisplaySprite;
+            const int size = 24;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - 11.5f) / 7.5f, dy = (y - 11.5f) / 8.5f;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    bool glint = (x == 9 && y >= 9 && y <= 14);
+                    if (glint && dist <= 0.85f) px[y * size + x] = new Color32(255, 252, 210, 255);
+                    else if (dist <= 0.72f) px[y * size + x] = new Color32(255, 224, 82, 255);
+                    else if (dist <= 0.92f) px[y * size + x] = new Color32(218, 155, 32, 255);
+                    else if (dist <= 1.04f) px[y * size + x] = new Color32(72, 46, 12, 255);
+                    else px[y * size + x] = new Color32(0, 0, 0, 0);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            coinDisplaySprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 26f, 0, SpriteMeshType.FullRect);
+            return coinDisplaySprite;
+        }
+
         private static Sprite GetArrowDisplaySprite()
         {
             if (arrowDisplaySprite != null) return arrowDisplaySprite;
@@ -268,11 +328,16 @@ namespace Laurel
                 var launchAnchor = FindAnchor("launch_pos", "발사방식 위치", "발사방식위치", "주무기위치", "주무기 위치");
                 Vector3 launchOrigin = launchAnchor != null ? launchAnchor.position : new Vector3(-3.4f, 0.8f, 0f);
                 SpawnLaunchRack(launchOrigin);
+
+                var itemAnchor = FindAnchor("item_pos", "아이템 위치", "아이템위치");
+                Vector3 itemOrigin = itemAnchor != null ? itemAnchor.position : new Vector3(launchOrigin.x + StyleNames.AllLaunch.Length * 1.70f + 1.2f, launchOrigin.y, 0f);
+                SpawnItemRack(itemOrigin);
                 return;
             }
 
             SpawnRetrievalRack(new Vector3(-88f, -7.91f, 0f));
             SpawnQuiverRack(new Vector3(-96f, -7.91f, 0f));
+            SpawnItemRack(new Vector3(-78f, -7.91f, 0f));
             SpawnArrowRack(new Vector3(-98f, 3.66f, 0f));
 
             if (CameraRig.I != null)
@@ -323,6 +388,19 @@ namespace Laurel
             }
         }
 
+        private void SpawnItemRack(Vector3 origin)
+        {
+            var items = new[] { ActiveItemType.Bomb, ActiveItemType.TossCoin };
+            const float spacing = 1.75f;
+            for (int i = 0; i < items.Length; i++)
+            {
+                var item = items[i];
+                var pos = new Vector3(origin.x + i * spacing, origin.y, 0f);
+                var sprite = item == ActiveItemType.Bomb ? GetBombDisplaySprite() : GetCoinDisplaySprite();
+                CreatePedestal(PedestalKind.ActiveItem, RetrievalStyle.Basic, QuiverType.Basic, 0, pos, sprite, Color.white, LaunchStyle.Apollo, item);
+            }
+        }
+
         private void SpawnArrowRack(Vector3 origin)
         {
             var arrows = new List<ArrowDef>();
@@ -363,7 +441,7 @@ namespace Laurel
             }
         }
 
-        private void CreatePedestal(PedestalKind kind, RetrievalStyle rStyle, QuiverType qType, int arrowCode, Vector3 pos, Sprite sprite, Color tint, LaunchStyle lStyle = LaunchStyle.Apollo)
+        private void CreatePedestal(PedestalKind kind, RetrievalStyle rStyle, QuiverType qType, int arrowCode, Vector3 pos, Sprite sprite, Color tint, LaunchStyle lStyle = LaunchStyle.Apollo, ActiveItemType iType = ActiveItemType.None)
         {
             var go = new GameObject($"Display_{kind}_{rStyle}_{qType}_{lStyle}_{arrowCode}");
             go.transform.SetParent(transform, false);
@@ -405,6 +483,7 @@ namespace Laurel
                 retrieval = rStyle,
                 quiver = qType,
                 launch = lStyle,
+                activeItem = iType,
                 arrowCode = arrowCode,
                 worldPos = pos,
                 iconSr = iconSr,
@@ -420,6 +499,7 @@ namespace Laurel
             if (p.kind == PedestalKind.Quiver) return g.CurrentQuiver == p.quiver;
             if (p.kind == PedestalKind.Retrieval) return g.Combat != null && g.Combat.RetrievalType == p.retrieval;
             if (p.kind == PedestalKind.Launch) return g.Combat != null && g.Combat.LaunchType == p.launch;
+            if (p.kind == PedestalKind.ActiveItem) return g.CurrentActiveItem == p.activeItem;
             return false;
         }
 
@@ -519,6 +599,12 @@ namespace Laurel
                 g.SelectLaunch(p.launch);
                 g.ShowToast($"{StyleNames.Launch(p.launch)} 장착");
             }
+            else if (p.kind == PedestalKind.ActiveItem)
+            {
+                g.SelectActiveItem(p.activeItem);
+                string itemName = p.activeItem == ActiveItemType.Bomb ? "폭탄" : "토스 코인";
+                g.ShowToast($"{itemName} 장착 ([E] 키로 사용)");
+            }
             else if (p.kind == PedestalKind.Arrow)
             {
                 if (g.Combat == null || !g.Combat.HasQuiverSpace)
@@ -585,6 +671,16 @@ namespace Laurel
                     sub = unlocked ? "발사 방식" : "잠김";
                     desc = unlocked ? StyleNames.LaunchDesc(nearestAvailable.launch) : "로비 넥타르 강화에서 해금할 수 있습니다";
                     hint = unlocked ? "[F] 선택" : "해금 필요";
+                }
+                else if (nearestAvailable.kind == PedestalKind.ActiveItem)
+                {
+                    bool isBomb = nearestAvailable.activeItem == ActiveItemType.Bomb;
+                    title = isBomb ? "폭탄" : "토스 코인";
+                    sub = "사용 아이템 [E]";
+                    desc = isBomb
+                        ? "E키로 폭탄을 던집니다. 화살로 맞추거나 3초 후 광역 폭발(60 피해 + 화염)을 일으킵니다."
+                        : "E키로 동전을 공중에 던집니다. 화살로 맞추면 가장 가까운 적에게 고위력(1.5배)으로 도탄됩니다.";
+                    hint = "[F] 선택";
                 }
                 else
                 {

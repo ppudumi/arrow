@@ -584,7 +584,7 @@ namespace Laurel
             Fx.Burst(center, color, 18, 8f, 0.2f, 0.4f, 2f);
             Fx.Circle(center, radius, color, 0.1f, 0.25f);
             CameraRig.Shake(0.12f);
-            Sfx.Play("boom", 0.5f);
+            Sfx.Play(label == "폭탄" ? "bomb_boom" : "boom", label == "폭탄" ? 0.78f : 0.5f);
             foreach (var e in new List<Enemy>(Enemies))
             {
                 if (e == null || !e.IsAlive || e == exclude) continue;

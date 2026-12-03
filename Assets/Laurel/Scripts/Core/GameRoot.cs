@@ -163,6 +163,7 @@ namespace Laurel
                 Profile = (InArcheryTest || (InStage1 && !EnteredFromFlow)) ? ArcheryTestArena.MakeProfile() : SaveStore.Load();
             }
             CurrentQuiver = System.Enum.TryParse(Profile.quiver, out QuiverType pq) ? pq : QuiverType.Basic;
+            CurrentActiveItem = System.Enum.TryParse(Profile.activeItem, out ActiveItemType pai) ? pai : ActiveItemType.None;
             Sfx.Volume = Profile.sfxVolume;
 
             if (playerPrefab == null) Debug.LogError("[Laurel] GameRoot.playerPrefab 이 연결되지 않았습니다.");
@@ -197,6 +198,7 @@ namespace Laurel
             Room.Combat = Combat;
             PlayerGO.SetActive(true);
             Combat.BeginRound(Room, Run, Run.launch, Run.retrieval);
+            if (CurrentActiveItem != ActiveItemType.None) Combat.EquipItem(CreateActiveItem(CurrentActiveItem));
             SetState(GameState.Node);
             Stage1.BeginStage(this);
         }
@@ -519,6 +521,7 @@ namespace Laurel
             PlacePlayer(Room);
             if (tutorialBackdrop != null) tutorialBackdrop.Attach(Room);
             Combat.BeginRound(Room, Run, Run.launch, Run.retrieval);
+            if (CurrentActiveItem != ActiveItemType.None) Combat.EquipItem(CreateActiveItem(CurrentActiveItem));
             TutorialStep = 0;
             tutMoved = 0f; tutJumped = tutDoubleJumped = tutDashed = false;
             tutLastX = PlayerGO.transform.position.x;
@@ -674,6 +677,7 @@ namespace Laurel
                         Room.OnEnemyKilled = e => { Run.kills++; Profile.kills++; };
                         Room.OnCleared = () => StartCoroutine(OnCombatCleared(node));
                         Combat.BeginRound(Room, Run, Run.launch, Run.retrieval);
+            if (CurrentActiveItem != ActiveItemType.None) Combat.EquipItem(CreateActiveItem(CurrentActiveItem));
                         SetState(GameState.Node);
                         break;
                     }
@@ -683,6 +687,7 @@ namespace Laurel
                         PlacePlayer(Room);
                         Room.OnGoldCollected = g => AddGold(g, true);
                         Combat.BeginRound(Room, Run, Run.launch, Run.retrieval);
+            if (CurrentActiveItem != ActiveItemType.None) Combat.EquipItem(CreateActiveItem(CurrentActiveItem));
                         SetState(GameState.Node);
                         PlayStory($"stage{Run.stage}_boss", () => SpawnStageBoss(stage));
                         break;
@@ -1116,6 +1121,17 @@ namespace Laurel
         }
 
         public QuiverType CurrentQuiver { get; private set; } = QuiverType.Basic;
+        public ActiveItemType CurrentActiveItem { get; private set; } = ActiveItemType.None;
+
+        public static ActiveItem CreateActiveItem(ActiveItemType t)
+        {
+            switch (t)
+            {
+                case ActiveItemType.Bomb: return new BombItem();
+                case ActiveItemType.TossCoin: return new TossCoinItem();
+                default: return null;
+            }
+        }
 
         /// <summary>로비 수련장: 고른 궁술 조합을 허수아비로 시험 (도전과 무관한 임시 상태)</summary>
         public void StartPractice()
@@ -1181,6 +1197,23 @@ namespace Laurel
                 SaveStore.Save(Profile);
             }
             Sfx.Play("ui");
+            if (State == GameState.ArcherySelect || State == GameState.Lobby || State == GameState.ArcheryTest) StartPractice();
+        }
+
+        public void SelectActiveItem(ActiveItemType itemType)
+        {
+            CurrentActiveItem = itemType;
+            if (Profile != null)
+            {
+                Profile.activeItem = itemType.ToString();
+                SaveStore.Save(Profile);
+            }
+            Sfx.Play("ui");
+            if (Combat != null && Combat.Active)
+            {
+                Combat.EquipItem(CreateActiveItem(itemType));
+                return;
+            }
             if (State == GameState.ArcherySelect || State == GameState.Lobby || State == GameState.ArcheryTest) StartPractice();
         }
 

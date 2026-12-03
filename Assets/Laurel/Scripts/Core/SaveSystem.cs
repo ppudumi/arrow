@@ -31,6 +31,7 @@ namespace Laurel
         public string launch = "Apollo";
         public string retrieval = "Orpheus";
         public string quiver = "Basic";
+        public string activeItem = "None";
         public int runs, deaths, clears, bestStage, kills;
         public float sfxVolume = 0.6f;
         public string lastSavedUtc;

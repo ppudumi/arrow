@@ -169,6 +169,7 @@ namespace Laurel
             // 아레스 X자 뽑기 베기
             clips["aresSlash"] = SynthFiltered(sr, 0.22f, (t, n) =>
                 (Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(420f, 120f, t / 0.22f)) * 0.45f + n * 0.55f) * Mathf.Exp(-t * 16f), lowpassHz: 3600f);
+            clips["bomb_boom"] = clips["boom"];
 
             // Assets/Resources/Sfx/{id} 에 실제 음원 파일이 있으면 우선 적용
             var keys = new List<string>(clips.Keys);

@@ -64,7 +64,7 @@ namespace Laurel
             ApplyOnHit(c, form, enemy, point, dir, card, dmg, false, shot);
 
             outcome.killed = !enemy.IsAlive;
-            if (wasAlive && outcome.killed) Fx.KillStrikeLine(point, dir);
+            if (wasAlive && outcome.killed && src == HitSource.Pull) Fx.KillStrikeLine(point, dir);
 
             // 카드 상태 변화
             switch (form.effect)
@@ -128,7 +128,6 @@ namespace Laurel
             enemy.TakeDamage(dmg, p.label, p.form.tint, true);
             c.Stats.phantomHits++;
             ApplyOnHit(c, p.form, enemy, point, dir, null, dmg, true, null);
-            if (wasAlive && !enemy.IsAlive) Fx.KillStrikeLine(point, dir);
         }
 
         /// <summary>화살 종류별 적중 효과</summary>

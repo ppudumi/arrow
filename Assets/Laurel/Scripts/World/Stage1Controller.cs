@@ -44,6 +44,9 @@ namespace Laurel
         {
             public ArrowDef arrow;
             public GameObject go;
+            public Transform visualTr;
+            public Vector3 visualBaseLocalPos;
+            public GameObject pillarGo;
             public Vector3 pos;
             public bool landed;
         }
@@ -53,7 +56,10 @@ namespace Laurel
         private void ClearDroppedArrows()
         {
             for (int i = 0; i < droppedArrows.Count; i++)
+            {
                 if (droppedArrows[i].go != null) Destroy(droppedArrows[i].go);
+                if (droppedArrows[i].pillarGo != null) Destroy(droppedArrows[i].pillarGo);
+            }
             droppedArrows.Clear();
         }
 
@@ -269,6 +275,9 @@ namespace Laurel
             if (root != null && root.PlayerGO != null) root.PlayerGO.SetActive(true);
             loadingText = "배치 완료";
             yield return new WaitForSecondsRealtime(0.2f);
+
+            if (node.layer == 0 && root != null && root.Combat != null && root.Combat.EquippedItem == null)
+                root.Combat.EquipItem(new BombItem());
 
             if (root != null && root.Avatar != null) root.Avatar.SetInputEnabled(true);
             IsLoading = false;
@@ -689,35 +698,135 @@ namespace Laurel
             var choices = Loot.ArrowChoices(rng, 1, DB.Balance.economy.rewardArrowChoices);
             ClearDroppedArrows();
 
-            float[] xOffsets = { -1.6f, 0f, 1.6f };
             Vector3 startPos = arrowChestPos + Vector3.up * 0.6f;
 
             // 보상 골드 동전도 함께 튀어나옴
             for (int g = 0; g < 6; g++)
                 DropTable.SpawnItem(startPos, DropItemType.Gold, UnityEngine.Random.Range(3, 6));
+
+            var targets = PickOpenArrowDropPositions(arrowChestPos, choices.Count);
             for (int i = 0; i < choices.Count; i++)
             {
                 var def = choices[i];
-                float off = i < xOffsets.Length ? xOffsets[i] : (i - 1) * 1.6f;
-                Vector3 groundPos = FindGroundPosNear(arrowChestPos.x + off, arrowChestPos.y);
-                Vector3 targetPos = new Vector3(groundPos.x, groundPos.y + 0.45f, -0.06f);
+                Vector3 targetPos = targets[i];
 
                 var go = new GameObject($"ArrowDrop_{def.name}");
-                var sr = go.AddComponent<SpriteRenderer>();
+                go.transform.position = startPos;
+
+                var visualGo = new GameObject("Visual");
+                visualGo.transform.SetParent(go.transform, false);
+                var sr = visualGo.AddComponent<SpriteRenderer>();
                 sr.sprite = Art.ArrowSprite != null ? Art.ArrowSprite : Art.Diamond;
                 sr.color = (def.code == 0 || def.code == 1) ? Color.white : Color.Lerp(Color.white, def.tint, 0.75f);
                 sr.sortingOrder = 14;
-                go.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-                go.transform.localScale = Art.ArrowSprite != null ? Vector3.one * 1.45f : new Vector3(0.8f, 0.35f, 1f);
+                var vRot = Quaternion.Euler(0f, 0f, 45f);
+                var vScale = Art.ArrowSprite != null ? Vector3.one * 1.45f : new Vector3(0.8f, 0.35f, 1f);
+                visualGo.transform.localRotation = vRot;
+                visualGo.transform.localScale = vScale;
+                Vector3 centerOffset = -(vRot * Vector3.Scale(sr.sprite.bounds.center, vScale));
+                visualGo.transform.localPosition = centerOffset;
 
                 Color rCol = DB.RarityColors[Mathf.Clamp(def.rarity, 0, DB.RarityColors.Length - 1)];
                 Art.Quad(go.transform, "Glow", Art.Soft, new Color(rCol.r, rCol.g, rCol.b, 0.75f), new Vector2(1.2f, 1.2f), 13, Vector3.zero);
 
-                var item = new ArrowDropItem { arrow = def, go = go, pos = targetPos, landed = false };
+                var item = new ArrowDropItem
+                {
+                    arrow = def,
+                    go = go,
+                    visualTr = visualGo.transform,
+                    visualBaseLocalPos = centerOffset,
+                    pos = targetPos,
+                    landed = false
+                };
                 droppedArrows.Add(item);
                 StartCoroutine(DropArrowArcRoutine(item, startPos, targetPos, rCol));
             }
             root.ShowToast("화살이 떨어졌습니다! 가까이 가거나 마우스를 올려 확인 후 [W / F]로 선택하세요.");
+        }
+
+        private List<Vector3> PickOpenArrowDropPositions(Vector3 origin, int count)
+        {
+            var candidates = new List<Vector3>();
+            float minX = 2.5f;
+            float maxX = mapGenerator != null && mapGenerator.Data != null ? mapGenerator.Data.width - 2.5f : origin.x + 20f;
+
+            // 상자 주변 넓은 범위(-6 ~ +6)에서 지형이 뚫려 있고 바닥이 있는 안전한 착지 후보 수집
+            for (float dx = -6.0f; dx <= 6.0f; dx += 0.45f)
+            {
+                float cx = Mathf.Clamp(origin.x + dx, minX, maxX);
+                if (TryFindOpenFloor(cx, origin.y, out Vector3 floorPos))
+                {
+                    bool dup = false;
+                    for (int k = 0; k < candidates.Count; k++)
+                    {
+                        if (Mathf.Abs(candidates[k].x - floorPos.x) < 0.35f && Mathf.Abs(candidates[k].y - floorPos.y) < 0.5f)
+                        {
+                            dup = true;
+                            break;
+                        }
+                    }
+                    if (!dup) candidates.Add(floorPos);
+                }
+            }
+
+            var picked = new List<Vector3>(count);
+            if (candidates.Count > 0)
+            {
+                // 서로 충분히 떨어지도록 그리디하게 넓은 위치 선택
+                candidates.Sort((a, b) => Mathf.Abs(a.x - origin.x).CompareTo(Mathf.Abs(b.x - origin.x)));
+                for (int i = 0; i < count; i++)
+                {
+                    Vector3 best = candidates[0];
+                    float bestScore = float.MinValue;
+                    for (int c = 0; c < candidates.Count; c++)
+                    {
+                        float minDist = 999f;
+                        for (int p = 0; p < picked.Count; p++)
+                            minDist = Mathf.Min(minDist, Vector2.Distance(candidates[c], picked[p]));
+                        float centerDist = Mathf.Abs(candidates[c].x - origin.x);
+                        float score = (picked.Count == 0 ? 1.8f : minDist * 2.5f) - centerDist * 0.25f;
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            best = candidates[c];
+                        }
+                    }
+                    picked.Add(new Vector3(best.x, best.y + 0.45f, -0.06f));
+                }
+            }
+            else
+            {
+                float[] fallbackOff = { -2.2f, 0f, 2.2f };
+                for (int i = 0; i < count; i++)
+                {
+                    float off = i < fallbackOff.Length ? fallbackOff[i] : (i - 1) * 2.2f;
+                    Vector3 gp = FindGroundPosNear(origin.x + off, origin.y);
+                    picked.Add(new Vector3(gp.x, gp.y + 0.45f, -0.06f));
+                }
+            }
+            return picked;
+        }
+
+        private bool TryFindOpenFloor(float cx, float refY, out Vector3 floorPos)
+        {
+            float[] startHeights = { refY + 3.5f, refY + 1.4f };
+            foreach (float sy in startHeights)
+            {
+                var rayOrigin = new Vector2(cx, sy);
+                if (Physics2D.OverlapCircle(rayOrigin, 0.30f, Layers.TerrainMask) != null) continue;
+                var hit = Physics2D.Raycast(rayOrigin, Vector2.down, 14f, Layers.TerrainMask);
+                if (hit.collider != null && hit.distance > 0.35f)
+                {
+                    Vector2 checkPos = new Vector2(hit.point.x, hit.point.y + 0.52f);
+                    if (Physics2D.OverlapCircle(checkPos, 0.40f, Layers.TerrainMask) == null)
+                    {
+                        floorPos = new Vector3(hit.point.x, hit.point.y, -0.06f);
+                        return true;
+                    }
+                }
+            }
+            floorPos = default;
+            return false;
         }
 
         private Vector3 FindGroundPosNear(float targetX, float refY)
@@ -725,36 +834,304 @@ namespace Laurel
             float minX = 2.5f;
             float maxX = mapGenerator != null && mapGenerator.Data != null ? mapGenerator.Data.width - 2.5f : targetX + 20f;
             float cx = Mathf.Clamp(targetX, minX, maxX);
-            float[] startHeights = { refY + 3.5f, refY + 1.2f };
-            foreach (float sy in startHeights)
+            if (TryFindOpenFloor(cx, refY, out Vector3 open)) return open;
+            return new Vector3(cx, refY + 0.5f, -0.06f);
+        }
+
+        private static bool PushOutOfTerrain(ref Vector3 pos, ref Vector2 vel, float radius = 0.38f)
+        {
+            bool pushed = false;
+            for (int iter = 0; iter < 4; iter++)
             {
-                var origin = new Vector2(cx, sy);
-                if (Physics2D.OverlapPoint(origin, Layers.TerrainMask) != null) continue;
-                var hit = Physics2D.Raycast(origin, Vector2.down, 16f, Layers.TerrainMask);
-                if (hit.collider != null && hit.distance > 0.05f)
-                    return new Vector3(hit.point.x, hit.point.y, -0.06f);
+                var col = Physics2D.OverlapCircle((Vector2)pos, radius, Layers.TerrainMask);
+                if (col == null) break;
+                Vector2 closest = col.ClosestPoint((Vector2)pos);
+                Vector2 diff = (Vector2)pos - closest;
+                float dist = diff.magnitude;
+                Vector2 normal;
+                float depth;
+                if (dist > 0.001f)
+                {
+                    normal = diff / dist;
+                    depth = radius - dist + 0.03f;
+                }
+                else
+                {
+                    // 콜라이더 내부 깊숙이 파묻힌 경우 위·반대 방향으로 튕겨냄
+                    normal = new Vector2(vel.x != 0f ? -Mathf.Sign(vel.x) * 0.7f : 0f, 1f).normalized;
+                    depth = radius + 0.15f;
+                }
+                pos += (Vector3)(normal * depth);
+                float vn = Vector2.Dot(vel, normal);
+                if (vn < 0f)
+                {
+                    vel -= normal * vn * 1.45f;
+                }
+                pushed = true;
             }
-            return new Vector3(cx, refY, -0.06f);
+            return pushed;
         }
 
         private System.Collections.IEnumerator DropArrowArcRoutine(ArrowDropItem item, Vector3 startPos, Vector3 targetPos, Color fxCol)
         {
-            const float dur = 0.42f;
+            const float flightDur = 0.48f;
+            const float gravity = 24f;
+            Vector3 cur = startPos;
+            Vector2 vel = new Vector2(
+                (targetPos.x - startPos.x) / flightDur,
+                (targetPos.y - startPos.y) / flightDur + 0.5f * gravity * flightDur);
+
             float t = 0f;
-            while (t < dur && item.go != null)
+            while (t < 1.35f && item.go != null)
             {
-                t += Time.deltaTime;
-                float u = Mathf.Clamp01(t / dur);
-                float arc = Mathf.Sin(u * Mathf.PI) * 1.6f;
-                item.go.transform.position = Vector3.Lerp(startPos, targetPos, u) + Vector3.up * arc;
+                float dt = Time.deltaTime;
+                t += dt;
+
+                vel.y -= gravity * dt;
+                cur += (Vector3)(vel * dt);
+
+                // 벽에 파묻히면 즉시 바깥으로 튕겨냄
+                PushOutOfTerrain(ref cur, ref vel, 0.38f);
+
+                // 보상 화살끼리 서로 밀어냄
+                for (int i = 0; i < droppedArrows.Count; i++)
+                {
+                    var other = droppedArrows[i];
+                    if (other == item || other.go == null) continue;
+                    Vector2 delta = (Vector2)(cur - other.go.transform.position);
+                    float d = delta.magnitude;
+                    const float minSep = 1.45f;
+                    if (d < minSep)
+                    {
+                        Vector2 pushDir = d > 0.01f ? delta / d : (cur.x >= other.go.transform.position.x ? Vector2.right : Vector2.left);
+                        float pushAmt = (minSep - d) * 0.5f;
+                        cur += new Vector3(pushDir.x * pushAmt, 0f, 0f);
+                        vel.x += pushDir.x * 2.2f * dt * 10f;
+                    }
+                }
+
+                // 착지 판정 (하강 중 바닥 위)
+                if (t >= 0.20f && vel.y <= 0f)
+                {
+                    var hit = Physics2D.Raycast((Vector2)cur + Vector2.up * 0.25f, Vector2.down, 0.80f, Layers.TerrainMask);
+                    if (hit.collider != null && Physics2D.OverlapCircle(new Vector2(hit.point.x, hit.point.y + 0.58f), 0.34f, Layers.TerrainMask) == null)
+                    {
+                        cur = new Vector3(hit.point.x, hit.point.y + 0.58f, -0.06f);
+                        break;
+                    }
+                }
+
+                item.go.transform.position = cur;
+                item.pos = cur;
                 yield return null;
             }
+
             if (item.go != null)
             {
-                item.go.transform.position = targetPos;
+                Vector2 zeroVel = Vector2.zero;
+                PushOutOfTerrain(ref cur, ref zeroVel, 0.36f);
+                item.go.transform.position = cur;
+                item.pos = cur;
                 item.landed = true;
                 Sfx.Play("wood_drop", 0.65f, UnityEngine.Random.Range(0.92f, 1.12f));
-                Fx.WaveRing(targetPos, 0.7f, 0.25f, fxCol);
+                Fx.WaveRing(cur, 0.7f, 0.25f, fxCol);
+                SpawnHadesLightPillar(item, new Vector3(cur.x, cur.y - 0.48f, -0.04f), fxCol);
+
+                // 착지 후에도 인접 보상끼리 살짝 밀려나며 겹침 방지 + 위아래 부유 연출
+                float settleT = 0f;
+                float bobPhase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+                while (item.go != null)
+                {
+                    float dt = Time.deltaTime;
+                    if (settleT < 0.35f)
+                    {
+                        settleT += dt;
+                        Vector3 p = item.go.transform.position;
+                        bool moved = false;
+                        for (int i = 0; i < droppedArrows.Count; i++)
+                        {
+                            var other = droppedArrows[i];
+                            if (other == item || other.go == null) continue;
+                            float dx = p.x - other.go.transform.position.x;
+                            float dy = Mathf.Abs(p.y - other.go.transform.position.y);
+                            if (dy < 1.0f && Mathf.Abs(dx) < 1.45f)
+                            {
+                                float dirX = dx >= 0f ? 1f : -1f;
+                                if (Mathf.Abs(dx) < 0.01f) dirX = item.arrow.code >= other.arrow.code ? 1f : -1f;
+                                p.x += dirX * (1.45f - Mathf.Abs(dx)) * 6f * dt;
+                                moved = true;
+                            }
+                        }
+                        if (moved)
+                        {
+                            Vector2 v0 = Vector2.zero;
+                            PushOutOfTerrain(ref p, ref v0, 0.36f);
+                            item.go.transform.position = p;
+                            item.pos = p;
+                            if (item.pillarGo != null)
+                                item.pillarGo.transform.position = new Vector3(p.x, p.y - 0.48f, -0.04f);
+                        }
+                    }
+
+                    if (item.visualTr != null)
+                    {
+                        float bob = Mathf.Sin(Time.time * 2.8f + bobPhase) * 0.09f;
+                        item.visualTr.localPosition = item.visualBaseLocalPos + Vector3.up * bob;
+                    }
+                    yield return null;
+                }
+            }
+        }
+
+        private static Sprite hadesPillarSprite;
+        private static Material hadesMoteMat;
+        private static Texture2D hadesMoteTex;
+
+        private static Sprite GetHadesPillarSprite()
+        {
+            if (hadesPillarSprite != null) return hadesPillarSprite;
+            const int w = 32, h = 128;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                float vertFade = Mathf.Pow(1f - v, 1.35f) * Mathf.Clamp01(v * 14f);
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (x / (float)(w - 1)) * 2f - 1f;
+                    float horiz = Mathf.Exp(-u * u * 5.5f);
+                    float a = Mathf.Clamp01(horiz * vertFade);
+                    px[y * w + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply();
+            hadesPillarSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0f), 32f, 0, SpriteMeshType.FullRect);
+            return hadesPillarSprite;
+        }
+
+        private void SpawnHadesLightPillar(ArrowDropItem item, Vector3 basePos, Color rCol)
+        {
+            var rootGo = new GameObject("HadesLightPillar");
+            rootGo.transform.position = basePos;
+            item.pillarGo = rootGo;
+
+            var beamSprite = GetHadesPillarSprite();
+
+            // 1) 외곽 빛기둥 (등급 색상)
+            var outerGo = new GameObject("OuterBeam");
+            outerGo.transform.SetParent(rootGo.transform, false);
+            outerGo.transform.localScale = new Vector3(1.15f, 2.35f, 1f);
+            var outerSr = outerGo.AddComponent<SpriteRenderer>();
+            outerSr.sprite = beamSprite;
+            outerSr.color = new Color(rCol.r, rCol.g, rCol.b, 0.52f);
+            outerSr.sortingOrder = 10;
+
+            // 2) 중심 코어 빛기둥 (밝은 백색-등급 혼합)
+            var coreGo = new GameObject("InnerCore");
+            coreGo.transform.SetParent(rootGo.transform, false);
+            coreGo.transform.localScale = new Vector3(0.40f, 2.0f, 1f);
+            var coreSr = coreGo.AddComponent<SpriteRenderer>();
+            coreSr.sprite = beamSprite;
+            Color coreCol = Color.Lerp(rCol, Color.white, 0.72f);
+            coreSr.color = new Color(coreCol.r, coreCol.g, coreCol.b, 0.78f);
+            coreSr.sortingOrder = 11;
+
+            // 3) 바닥 빛 고리
+            var floorSr = Art.Quad(rootGo.transform, "BaseHalo", Art.Soft,
+                new Color(rCol.r, rCol.g, rCol.b, 0.65f), new Vector2(1.45f, 0.44f), 9, new Vector3(0f, 0.04f, 0f));
+
+            // 4) 하늘로 올라가는 빛 입자
+            var moteGo = new GameObject("RisingMotes");
+            moteGo.transform.SetParent(rootGo.transform, false);
+            moteGo.transform.localPosition = new Vector3(0f, 0.25f, 0f);
+            var ps = moteGo.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.playOnAwake = true;
+            main.loop = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.5f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 3.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Color.white, rCol);
+            main.maxParticles = 40;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 14f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(0.55f, 0.2f, 0.1f);
+
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.y = new ParticleSystem.MinMaxCurve(1.4f, 2.6f);
+
+            var colOverLife = ps.colorOverLifetime;
+            colOverLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(rCol, 0.45f), new GradientColorKey(rCol, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.18f), new GradientAlphaKey(0f, 1f) });
+            colOverLife.color = grad;
+
+            var psr = moteGo.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                if (hadesMoteTex == null)
+                {
+                    hadesMoteTex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                    var mpx = new Color32[16];
+                    for (int y = 0; y < 4; y++)
+                        for (int x = 0; x < 4; x++)
+                        {
+                            bool c = (x == 1 || x == 2) && (y == 1 || y == 2);
+                            mpx[y * 4 + x] = c ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 110);
+                        }
+                    hadesMoteTex.SetPixels32(mpx);
+                    hadesMoteTex.Apply();
+                }
+                if (hadesMoteMat == null)
+                    hadesMoteMat = new Material(Shader.Find("Sprites/Default")) { mainTexture = hadesMoteTex };
+                psr.sharedMaterial = hadesMoteMat;
+                psr.sortingOrder = 12;
+            }
+
+            StartCoroutine(AnimateHadesPillarRoutine(rootGo.transform, outerGo.transform, outerSr, coreGo.transform, coreSr, floorSr));
+        }
+
+        private System.Collections.IEnumerator AnimateHadesPillarRoutine(
+            Transform rootTr, Transform outerTr, SpriteRenderer outerSr, Transform coreTr, SpriteRenderer coreSr, SpriteRenderer floorSr)
+        {
+            const float riseDur = 0.20f;
+            float elapsed = 0f;
+            Color outerBase = outerSr.color;
+            Color coreBase = coreSr.color;
+            Color floorBase = floorSr != null ? floorSr.color : Color.white;
+
+            while (rootTr != null)
+            {
+                elapsed += Time.deltaTime;
+                float rise = Mathf.Clamp01(elapsed / riseDur);
+                float easeRise = 1f - Mathf.Pow(1f - rise, 3f);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(elapsed * 3.4f);
+
+                if (outerTr != null)
+                    outerTr.localScale = new Vector3(1.05f + pulse * 0.22f, 2.35f * easeRise, 1f);
+                if (coreTr != null)
+                    coreTr.localScale = new Vector3(0.34f + pulse * 0.12f, 2.0f * easeRise, 1f);
+                if (outerSr != null)
+                    outerSr.color = new Color(outerBase.r, outerBase.g, outerBase.b, outerBase.a * (0.82f + pulse * 0.22f));
+                if (coreSr != null)
+                    coreSr.color = new Color(coreBase.r, coreBase.g, coreBase.b, coreBase.a * (0.85f + pulse * 0.18f));
+                if (floorSr != null)
+                    floorSr.color = new Color(floorBase.r, floorBase.g, floorBase.b, floorBase.a * (0.78f + pulse * 0.24f));
+
+                yield return null;
             }
         }
 

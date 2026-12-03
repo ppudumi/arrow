@@ -582,6 +582,15 @@ namespace Laurel
                 Rect(new Rect(iconBody.xMax - 12f, iconBody.y + 5f, 9f, 7f), ScreenColor(new Color(0.95f, 0.18f, 0.14f, 1f)));
                 OutlinedText(new Rect(slot.x + 8f, slot.yMax - 28f, slot.width - 16f, 22f), item.Name, hudSlotNameStyle, Color.white);
             }
+            else if (item is TossCoinItem)
+            {
+                // 토스 코인 아이콘 (금색 동전 + 중앙 광택)
+                var coinRect = new Rect(slot.x + 27f, slot.y + 28f, 30f, 30f);
+                Rect(coinRect, ScreenColor(new Color(0.85f, 0.62f, 0.12f, 1f)));
+                Rect(new Rect(coinRect.x + 4f, coinRect.y + 4f, 22f, 22f), ScreenColor(new Color(1f, 0.88f, 0.32f, 1f)));
+                Rect(new Rect(coinRect.x + 8f, coinRect.y + 7f, 6f, 10f), ScreenColor(new Color(1f, 0.98f, 0.80f, 1f)));
+                OutlinedText(new Rect(slot.x + 8f, slot.yMax - 28f, slot.width - 16f, 22f), item.Name, hudSlotNameStyle, Color.white);
+            }
             else if (item != null)
             {
                 OutlinedText(new Rect(slot.x + 8f, slot.y + 34f, slot.width - 16f, 26f), item.Name, hudSlotNameStyle, Color.white);

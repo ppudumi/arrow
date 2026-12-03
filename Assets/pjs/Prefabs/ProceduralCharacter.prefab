@@ -1172,8 +1172,18 @@ MonoBehaviour:
   dashCooldown: 0.45
   dashLeanAngle: 12
   ghostInterval: 0.024
-  ghostDuration: 0.32
-  ghostColor: {r: 0.25, g: 0.85, b: 1, a: 0.75}
+  ghostDuration: 0.14
+  ghostColor: {r: 1, g: 0.96, b: 0.58, a: 0.68}
+  dashSparkStartBurst: 1
+  dashSparkTrailCount: 1
+  dashSparkLifetimeMin: 0.38
+  dashSparkLifetimeMax: 0.2
+  dashSparkSizeMin: 0.1
+  dashSparkSizeMax: 0.19
+  dashSparkSpeedMin: 2.4
+  dashSparkSpeedMax: 5.2
+  dashSparkColor: {r: 1, g: 1, b: 0.94, a: 1}
+  dashSparkSortingOrder: 22
   bodyTransform: {fileID: 4933837199739294464}
   headTransform: {fileID: 7985565304676919742}
   legsTransform: {fileID: 6234764039340666108}

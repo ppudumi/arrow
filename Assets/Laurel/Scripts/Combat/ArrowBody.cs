@@ -605,11 +605,26 @@ namespace Laurel
                         LastDirection = velocity.normalized;
                         int dmg = Mathf.Max(1, Mathf.RoundToInt(Shot != null ? Shot.damage : Card.Damage));
                         bool isGhost = target is WarlockGhostProjectile;
+                        bool isCoin = target is TossCoinProjectile;
                         Vector2 warlockCenter = default;
                         bool hasReflectTarget = target is WarlockGhostProjectile ghost && ghost.TryGetReflectTarget(out warlockCenter);
+                        Vector2 coinTarget = default;
+                        bool hasCoinTarget = target is TossCoinProjectile coin && coin.TryGetRicochetTarget(out coinTarget);
                         target.TakeLaserHit(dmg, Shot != null && Shot.isDashAttack, hit.point, LastDirection);
 
-                        if (isGhost)
+                        if (isCoin)
+                        {
+                            Vector2 newDir = hasCoinTarget ? (coinTarget - hit.point).normalized : LastDirection;
+                            if (newDir.sqrMagnitude < 0.001f) newDir = LastDirection;
+                            if (Shot != null) Shot.damage *= 1.5f;
+                            velocity = newDir * Mathf.Max(velocity.magnitude * 1.25f, 30f);
+                            gravity = 0f;
+                            traveled = 0f;
+                            transform.position = hit.point + newDir * 0.08f;
+                            AlignTo(velocity);
+                            Fx.Text(hit.point + Vector2.up * 0.45f, "도탄!", new Color(1f, 0.90f, 0.30f), 20);
+                        }
+                        else if (isGhost)
                         {
                             // 워록 투사체를 맞추면 화살이 멈추지 않고 워록 쪽으로 방향을 틀어 계속 비행
                             Vector2 newDir = hasReflectTarget ? (warlockCenter - hit.point).normalized : LastDirection;

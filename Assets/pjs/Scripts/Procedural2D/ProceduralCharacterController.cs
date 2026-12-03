@@ -105,9 +105,28 @@ namespace Procedural2D
         [Tooltip("돌진 잔상 생성 간격 (초 단위, 낮을수록 촘촘함)")]
         public float ghostInterval = 0.024f;
         [Tooltip("돌진 잔상 페이드 유지 시간 (초)")]
-        public float ghostDuration = 0.32f;
-        [Tooltip("돌진 잔상 색상 틴트 (선명한 네온 시안/블루)")]
-        public Color ghostColor = new Color(0.25f, 0.85f, 1f, 0.75f);
+        public float ghostDuration = 0.14f;
+        [Tooltip("돌진 잔상 색상 틴트 (연노랑)")]
+        public Color ghostColor = new Color(1f, 0.96f, 0.58f, 0.68f);
+
+        [Header("Dash Spark Particles (대시 빛 알갱이 파티클)")]
+        [Tooltip("대시 시작 시 한 번에 방출할 파티클 수")]
+        public int dashSparkStartBurst = 8;
+        [Tooltip("대시 중 잔상 간격마다 방출할 파티클 수")]
+        public int dashSparkTrailCount = 2;
+        [Tooltip("파티클 최소/최대 지속시간 (초)")]
+        public float dashSparkLifetimeMin = 0.38f;
+        public float dashSparkLifetimeMax = 0.62f;
+        [Tooltip("파티클 최소/최대 크기")]
+        public float dashSparkSizeMin = 0.10f;
+        public float dashSparkSizeMax = 0.19f;
+        [Tooltip("대시 방향으로 날아가는 최소/최대 속도")]
+        public float dashSparkSpeedMin = 2.4f;
+        public float dashSparkSpeedMax = 5.2f;
+        [Tooltip("파티클 기본 색상 (흰색~연노랑)")]
+        public Color dashSparkColor = new Color(1f, 1f, 0.94f, 1f);
+        [Tooltip("파티클 렌더러 Sorting Order")]
+        public int dashSparkSortingOrder = 22;
 
         [Header("Body References")]
         public Transform bodyTransform;
@@ -630,8 +649,9 @@ namespace Procedural2D
                 visualTransform.localRotation = Quaternion.identity;
             }
 
-            // 첫 잔상 즉시 방출
+            // 첫 잔상 & 빛 알갱이 파티클 즉시 방출
             SpawnGhostTrail();
+            EmitDashSparkParticles(dashSparkStartBurst);
         }
 
         private void UpdateDash()
@@ -639,21 +659,26 @@ namespace Procedural2D
             dashTimer += Time.deltaTime;
             float progress = Mathf.Clamp01(dashTimer / dashDuration);
 
-            // 1. 폭발적인 초고속 수평 속도 유지
-            rb.linearVelocity = new Vector2(dashDirection * dashSpeed, 0f);
+            // 1. 초반 70%는 최고 속도 유지, 마지막 30%는 아주 조금 부드럽게 감속
+            float tailT = Mathf.Clamp01((progress - 0.70f) / 0.30f);
+            float ease = tailT * tailT;
+            float endSpeed = Mathf.Lerp(dashSpeed, moveSpeed, 0.72f);
+            float curSpeed = Mathf.Lerp(dashSpeed, endSpeed, ease);
+            rb.linearVelocity = new Vector2(dashDirection * curSpeed, 0f);
 
-            // 2. 구르지 않고, 속도감 있는 공기역학적 전방 기울기만 살짝 적용
+            // 2. 구르지 않고, 속도감 있는 공기역학적 전방 기울기 적용 (끝부분에서 자연스럽게 복귀)
             if (visualTransform != null)
             {
-                float lean = (dashDirection > 0f) ? -dashLeanAngle : dashLeanAngle;
+                float lean = ((dashDirection > 0f) ? -dashLeanAngle : dashLeanAngle) * (1f - ease * 0.65f);
                 visualTransform.localRotation = Quaternion.Euler(0f, 0f, lean);
             }
 
-            // 3. 촘촘하고 선명한 잔상 생성
+            // 3. 촘촘하고 선명한 잔상 & 빛 알갱이 생성
             if (Time.time >= nextGhostSpawnTime)
             {
                 nextGhostSpawnTime = Time.time + ghostInterval;
                 SpawnGhostTrail();
+                EmitDashSparkParticles(dashSparkTrailCount);
             }
 
             // 4. 대시 완료 시 자세 복귀 및 부드러운 속도 인계
@@ -664,7 +689,7 @@ namespace Procedural2D
                 {
                     visualTransform.localRotation = Quaternion.identity;
                 }
-                rb.linearVelocity = new Vector2(dashDirection * moveSpeed, rb.linearVelocity.y);
+                rb.linearVelocity = new Vector2(dashDirection * endSpeed, rb.linearVelocity.y);
             }
         }
 
@@ -749,6 +774,144 @@ namespace Procedural2D
 
         private SpriteRenderer[] cachedGhostSourceRenderers;
         private int cachedGhostChildCount = -1;
+        private ParticleSystem dashSparkParticles;
+        private static Material sharedDashSparkMat;
+        private static Texture2D sharedDashSparkTex;
+
+#if UNITY_EDITOR
+        [System.NonSerialized] public bool playModeInspectorEdited;
+
+        private void OnValidate()
+        {
+            if (Application.isPlaying)
+                playModeInspectorEdited = true;
+        }
+#endif
+
+        private void EnsureDashSparkParticles()
+        {
+            if (dashSparkParticles != null) return;
+
+            var go = new GameObject("DashSparkParticles");
+            go.transform.SetParent(transform, false);
+            go.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+
+            dashSparkParticles = go.AddComponent<ParticleSystem>();
+            var main = dashSparkParticles.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(dashSparkLifetimeMin, dashSparkLifetimeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0f, 0f);
+            main.startSize = new ParticleSystem.MinMaxCurve(dashSparkSizeMin, dashSparkSizeMax);
+            main.maxParticles = 128;
+
+            var emission = dashSparkParticles.emission;
+            emission.enabled = false;
+
+            var col = dashSparkParticles.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1f, 1f, 1f), 0f),
+                    new GradientColorKey(new Color(1f, 0.99f, 0.88f), 0.55f),
+                    new GradientColorKey(new Color(1f, 0.96f, 0.72f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1f, 0f),
+                    new GradientAlphaKey(0.85f, 0.55f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            col.color = grad;
+
+            var sizeOverLife = dashSparkParticles.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                if (sharedDashSparkTex == null)
+                {
+                    sharedDashSparkTex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                    var px = new Color32[16];
+                    for (int y = 0; y < 4; y++)
+                    {
+                        for (int x = 0; x < 4; x++)
+                        {
+                            bool core = (x == 1 || x == 2) && (y == 1 || y == 2);
+                            bool edge = (x == 1 || x == 2 || y == 1 || y == 2);
+                            px[y * 4 + x] = core
+                                ? new Color32(255, 255, 255, 255)
+                                : (edge ? new Color32(255, 255, 245, 215) : new Color32(255, 255, 235, 95));
+                        }
+                    }
+                    sharedDashSparkTex.SetPixels32(px);
+                    sharedDashSparkTex.Apply();
+                }
+                if (sharedDashSparkMat == null)
+                {
+                    var shader = Shader.Find("Sprites/Default");
+                    sharedDashSparkMat = new Material(shader) { mainTexture = sharedDashSparkTex };
+                }
+                psr.sharedMaterial = sharedDashSparkMat;
+                psr.sortingOrder = dashSparkSortingOrder;
+            }
+        }
+
+        private void EmitDashSparkParticles(int count)
+        {
+            if (count <= 0) return;
+            EnsureDashSparkParticles();
+            if (dashSparkParticles == null) return;
+
+            var psr = dashSparkParticles.GetComponent<ParticleSystemRenderer>();
+            if (psr != null) psr.sortingOrder = dashSparkSortingOrder;
+
+            Vector3 min = new Vector3(float.MaxValue, float.MaxValue, 0f);
+            Vector3 max = new Vector3(float.MinValue, float.MinValue, 0f);
+            bool hasBounds = false;
+            if (visualTransform != null)
+            {
+                int cc = visualTransform.childCount;
+                if (cachedGhostSourceRenderers == null || cachedGhostChildCount != cc)
+                {
+                    cachedGhostSourceRenderers = visualTransform.GetComponentsInChildren<SpriteRenderer>();
+                    cachedGhostChildCount = cc;
+                }
+                foreach (var sr in cachedGhostSourceRenderers)
+                {
+                    if (sr == null || !sr.enabled || sr.sprite == null) continue;
+                    var sb = sr.bounds;
+                    min.x = Mathf.Min(min.x, sb.min.x);
+                    min.y = Mathf.Min(min.y, sb.min.y);
+                    max.x = Mathf.Max(max.x, sb.max.x);
+                    max.y = Mathf.Max(max.y, sb.max.y);
+                    hasBounds = true;
+                }
+            }
+
+            Vector3 fallbackBase = visualTransform != null ? visualTransform.position : transform.position;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 pos = hasBounds
+                    ? new Vector3(Random.Range(min.x, max.x), Random.Range(min.y, max.y), 0f)
+                    : fallbackBase + new Vector3(Random.Range(-0.25f, 0.25f), Random.Range(0.05f, 1.35f), 0f);
+
+                var emit = new ParticleSystem.EmitParams
+                {
+                    position = pos,
+                    velocity = new Vector3(dashDirection * Random.Range(dashSparkSpeedMin, dashSparkSpeedMax), Random.Range(-0.18f, 0.18f), 0f),
+                    startSize = Random.Range(dashSparkSizeMin, dashSparkSizeMax),
+                    startLifetime = Random.Range(dashSparkLifetimeMin, dashSparkLifetimeMax),
+                    startColor = dashSparkColor
+                };
+                dashSparkParticles.Emit(emit, 1);
+            }
+        }
 
         public void SetExternalDash(bool active)
         {
