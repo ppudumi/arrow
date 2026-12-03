@@ -283,7 +283,8 @@ namespace Laurel
             var c = G.Combat;
             if (c != null && c.Active)
             {
-                DrawTopLeftOwnedArrows(c, HudX, topY);
+                float afterArrowsY = DrawTopLeftOwnedArrows(c, HudX, topY);
+                DrawTopLeftHitstopControl(HudX, afterArrowsY);
                 if (c.Launcher is OdysseusLaunch od && od.Charging)
                     Bar(new Rect(VW * 0.5f - 120, VH * 0.5f - 120, 240, 12), od.ChargeRatio, new Color(1f, 0.85f, 0.3f), new Color(0, 0, 0, 0.6f));
             }
@@ -360,7 +361,11 @@ namespace Laurel
             if (quest.Count > 0) qy = DrawQuestPanel(quest, qy) + 10f;
 
             // 5) 내가 가진 화살 (왼쪽 위, 긴 직사각형 화살 이미지만 표시)
-            if (G.Combat != null && G.Combat.Active) DrawTopLeftOwnedArrows(G.Combat, HudX, qy + 4f);
+            if (G.Combat != null && G.Combat.Active)
+            {
+                float afterArrowsY = DrawTopLeftOwnedArrows(G.Combat, HudX, qy + 4f);
+                DrawTopLeftHitstopControl(HudX, afterArrowsY);
+            }
 
             // 보스 체력 패널: ShowEnemyHealth 가 꺼져 있으면 배경·테두리째 그리지 않음
             var room = G.Room;
@@ -483,7 +488,7 @@ namespace Laurel
             }
         }
 
-        private void DrawTopLeftOwnedArrows(PlayerCombat c, float startX, float startY)
+        private float DrawTopLeftOwnedArrows(PlayerCombat c, float startX, float startY)
         {
             const float cellW = 32f, cellH = 76f, gapX = 4f, gapY = 10f;
             const float pxScale = 2f, arrowH = 74f;
@@ -491,6 +496,7 @@ namespace Laurel
             var slots = c.Quiver != null ? c.Quiver.Slots : null;
             int slotCount = slots != null ? slots.Count : 0;
             int cursor = c.Quiver != null && c.Quiver.Count > 0 ? c.Quiver.Cursor : -1;
+            int maxRow = 0;
 
             for (int i = 0; i < slotCount; i++)
             {
@@ -499,6 +505,7 @@ namespace Laurel
 
                 int col = i % perRow;
                 int row = i / perRow;
+                if (row > maxRow) maxRow = row;
                 float slotX = startX + col * (cellW + gapX);
                 float slotY = startY + 12f + row * (cellH + gapY);
                 bool isCursor = i == cursor;
@@ -519,6 +526,53 @@ namespace Laurel
                     OutlinedText(new Rect(slotX, slotY, cellW, cellH), b.Card.testNumber.ToString(), numSt, new Color(1f, 0.92f, 0.55f));
                 }
             }
+            return slotCount > 0 ? startY + 12f + (maxRow + 1) * (cellH + gapY) : startY + 6f;
+        }
+
+        private void DrawTopLeftHitstopControl(float x, float y)
+        {
+            const float boxW = 200f, boxH = 30f, gap = 4f;
+            Vector2 mouse = Event.current != null ? Event.current.mousePosition : new Vector2(-9999f, -9999f);
+            Panel(new Rect(x, y, boxW, boxH), 0.78f);
+
+            var lblSt = new GUIStyle(tiny) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            OutlinedText(new Rect(x + 8f, y, 126f, boxH), $"히트스톱: {Fx.HitstopDuration:0.00}s", lblSt, new Color(1f, 0.92f, 0.65f));
+
+            var minus = new Rect(x + 138f, y + 4f, 24f, 22f);
+            var plus  = new Rect(x + 168f, y + 4f, 24f, 22f);
+            Panel(minus, minus.Contains(mouse) ? 0.98f : 0.7f);
+            Panel(plus, plus.Contains(mouse) ? 0.98f : 0.7f);
+            OutlinedText(minus, "-", lblSt, Color.white);
+            OutlinedText(plus, "+", lblSt, Color.white);
+            if (GUI.Button(minus, GUIContent.none, GUIStyle.none))
+                Fx.SetHitstopDuration(Fx.HitstopDuration - 0.05f);
+            if (GUI.Button(plus, GUIContent.none, GUIStyle.none))
+                Fx.SetHitstopDuration(Fx.HitstopDuration + 0.05f);
+
+            float oy = y + boxH + gap;
+            oy = DrawTopLeftIntRow(x, oy, boxW, boxH, mouse, lblSt, "플레이어 윤곽", PixelRenderEffect.PlayerOutlineThickness, PixelRenderEffect.SetPlayerOutlineThickness);
+            oy = DrawTopLeftIntRow(x, oy + gap, boxW, boxH, mouse, lblSt, "적 윤곽", PixelRenderEffect.EnemyOutlineThickness, PixelRenderEffect.SetEnemyOutlineThickness);
+            oy = DrawTopLeftIntRow(x, oy + gap, boxW, boxH, mouse, lblSt, "지형 윤곽", PixelRenderEffect.TerrainOutlineThickness, PixelRenderEffect.SetTerrainOutlineThickness);
+            DrawTopLeftIntRow(x, oy + gap, boxW, boxH, mouse, lblSt, "이펙트 윤곽", PixelRenderEffect.FxOutlineThickness, PixelRenderEffect.SetFxOutlineThickness);
+        }
+
+        private float DrawTopLeftIntRow(float x, float y, float boxW, float boxH, Vector2 mouse, GUIStyle lblSt, string label, int value, System.Action<int> setter)
+        {
+            Panel(new Rect(x, y, boxW, boxH), 0.78f);
+            string valStr = value <= 0 ? "끔" : $"{value}px";
+            OutlinedText(new Rect(x + 8f, y, 126f, boxH), $"{label}: {valStr}", lblSt, new Color(0.82f, 0.95f, 1f));
+
+            var minus = new Rect(x + 138f, y + 4f, 24f, 22f);
+            var plus  = new Rect(x + 168f, y + 4f, 24f, 22f);
+            Panel(minus, minus.Contains(mouse) ? 0.98f : 0.7f);
+            Panel(plus, plus.Contains(mouse) ? 0.98f : 0.7f);
+            OutlinedText(minus, "-", lblSt, Color.white);
+            OutlinedText(plus, "+", lblSt, Color.white);
+            if (GUI.Button(minus, GUIContent.none, GUIStyle.none))
+                setter(value - 1);
+            if (GUI.Button(plus, GUIContent.none, GUIStyle.none))
+                setter(value + 1);
+            return y + boxH;
         }
 
         private Texture2D hudSlotFrameTex;

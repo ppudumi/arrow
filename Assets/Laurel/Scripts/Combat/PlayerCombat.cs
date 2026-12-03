@@ -126,6 +126,7 @@ namespace Laurel
             RetrievalType = s;
             Retriever?.Dispose();
             Retriever = RetrievalBehaviour.Create(s, this);
+            RefreshFloatingSubWeaponSprite();
         }
 
         public bool AddNewArrow(int code)
@@ -172,7 +173,7 @@ namespace Laurel
         private ArrowDef lastFiredForm;
         public ActiveItem EquippedItem { get; private set; }
         public void EquipItem(ActiveItem item) => EquippedItem = item;
-        public bool IsDashAttackActive => Avatar != null && Avatar.Controller != null && Avatar.Controller.IsDashing;
+        public bool IsDashAttackActive => Avatar != null && Avatar.Controller != null && Avatar.Controller.IsDashing && (Retriever == null || Retriever.UsesArrowDashAttack);
         private Enemy focusEnemy;
         private int focusStreak;
         private int terrainMask = -1;
@@ -259,6 +260,7 @@ namespace Laurel
             Active = false;
             Room = null;
             if (aimReticleSr != null) aimReticleSr.enabled = false;
+            if (floatingSubWeaponSr != null) floatingSubWeaponSr.enabled = false;
         }
 
         public void Log(string msg)
@@ -290,12 +292,10 @@ namespace Laurel
             }
 
             bool isDashing = Avatar != null && Avatar.Controller != null && Avatar.Controller.IsDashing;
-            if (isDashing && inputEnabled && Quiver.Count > 0 && input.fireDown)
-            {
-                input.fireUp = true;
-            }
+            Retriever?.HandleDashAttack(ref input, isDashing, inputEnabled);
             CurrentInput = input;
             UpdateAimAssistReticle(inputEnabled ? input.aimWorld : Vector2.zero, inputEnabled);
+            UpdateFloatingSubWeapon(dt);
 
             Launcher.Tick(input, dt);
             Retriever.Tick(input, dt);
@@ -365,6 +365,79 @@ namespace Laurel
                 if (b != null) m += DrawMultiplier(b.Card.Def);
             }
             return m;
+        }
+
+        private SpriteRenderer floatingSubWeaponSr;
+        private RetrievalStyle floatingSubWeaponStyle = (RetrievalStyle)(-1);
+        private static readonly Dictionary<RetrievalStyle, Sprite> subWeaponSpriteCache = new Dictionary<RetrievalStyle, Sprite>();
+
+        private static Sprite LoadSubWeaponSprite(RetrievalStyle s)
+        {
+            if (subWeaponSpriteCache.TryGetValue(s, out var cached) && cached != null)
+                return cached;
+
+            string path;
+            float ppu;
+            if (s == RetrievalStyle.Ares)
+            {
+                path = "LaurelFx/ares-spear-64x14";
+                ppu = 36f;
+            }
+            else if (s == RetrievalStyle.Demeter)
+            {
+                path = "LaurelFx/demeter-scythe-48x48";
+                ppu = 42f;
+            }
+            else
+            {
+                path = ArcheryArmoryDisplays.RetrievalResourcePath(s);
+                ppu = 0f;
+            }
+
+            var tex = Resources.Load<Texture2D>(path);
+            if (tex == null) return null;
+            tex.filterMode = FilterMode.Point;
+            if (ppu <= 0f) ppu = Mathf.Max(64f, Mathf.Max(tex.width, tex.height) * 1.45f);
+            var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), ppu, 0, SpriteMeshType.FullRect);
+            subWeaponSpriteCache[s] = sp;
+            return sp;
+        }
+
+        private void RefreshFloatingSubWeaponSprite()
+        {
+            if (floatingSubWeaponSr == null)
+            {
+                var go = new GameObject("FloatingSubWeapon");
+                floatingSubWeaponSr = go.AddComponent<SpriteRenderer>();
+                floatingSubWeaponSr.sortingOrder = 8;
+                Vector2 p = PlayerCenter;
+                go.transform.position = new Vector3(p.x - 0.65f, p.y + 0.85f, -0.05f);
+            }
+            floatingSubWeaponStyle = RetrievalType;
+            floatingSubWeaponSr.sprite = LoadSubWeaponSprite(RetrievalType);
+            floatingSubWeaponSr.enabled = Active && floatingSubWeaponSr.sprite != null;
+        }
+
+        private void UpdateFloatingSubWeapon(float dt)
+        {
+            if (floatingSubWeaponSr == null || floatingSubWeaponStyle != RetrievalType)
+                RefreshFloatingSubWeaponSprite();
+            if (floatingSubWeaponSr == null || !floatingSubWeaponSr.enabled) return;
+
+            float faceSign = Aim != null ? (Aim.IsFacingRight ? 1f : -1f) : 1f;
+            float bob = Mathf.Sin(Time.time * 3.1f) * 0.08f;
+            Vector3 target = new Vector3(PlayerCenter.x - faceSign * 0.68f, PlayerCenter.y + 0.88f + bob, -0.05f);
+            var tr = floatingSubWeaponSr.transform;
+            tr.position = Vector3.Lerp(tr.position, target, 1f - Mathf.Exp(-14f * dt));
+
+            float tilt = RetrievalType == RetrievalStyle.Ares ? 38f * faceSign : -14f * faceSign;
+            tr.rotation = Quaternion.Euler(0f, 0f, tilt + Mathf.Sin(Time.time * 2.2f) * 4f);
+            tr.localScale = new Vector3(faceSign, 1f, 1f);
+        }
+
+        private void OnDestroy()
+        {
+            if (floatingSubWeaponSr != null) Destroy(floatingSubWeaponSr.gameObject);
         }
 
         private SpriteRenderer aimReticleSr;
@@ -685,6 +758,43 @@ namespace Laurel
             lastFiredForm = shot.form;
         }
 
+        /// <summary>화살통에 남은 모든 화살을 대상 적들에게 나누어 즉시 박히게 한다 (데메테르 회전 베기 등).</summary>
+        public int StickAllQuiverArrowsToEnemies(List<Enemy> targets, Vector2 origin)
+        {
+            if (targets == null || targets.Count == 0 || Quiver == null) return 0;
+            int stuck = 0;
+            int idx = 0;
+            int guard = Quiver.Count + 2;
+            while (Quiver.Count > 0 && guard-- > 0)
+            {
+                Enemy target = null;
+                for (int tries = 0; tries < targets.Count; tries++)
+                {
+                    var cand = targets[(idx + tries) % targets.Count];
+                    if (cand != null && cand.IsAlive)
+                    {
+                        target = cand;
+                        idx = (idx + tries + 1) % targets.Count;
+                        break;
+                    }
+                }
+                if (target == null) break;
+
+                var body = Quiver.TakeNext();
+                if (body == null) break;
+
+                Vector2 basePt = target.ClosestPoint(origin);
+                Vector2 hitPt = basePt + Random.insideUnitCircle * 0.24f;
+                Vector2 dir = ((Vector2)target.Center - origin);
+                if (dir.sqrMagnitude < 0.0001f) dir = Vector2.right;
+                dir.Normalize();
+
+                ThrustOne(body, target, target.transform, hitPt, dir, null);
+                stuck++;
+            }
+            return stuck;
+        }
+
         private void TickPebbles(float dt)
         {
             if (pebbleTimer > 0f) pebbleTimer -= dt;
@@ -744,10 +854,11 @@ namespace Laurel
                 {
                     var t = targets[Random.Range(0, targets.Count)];
                     float dmg = HitResolver.NormalDamage(card.Damage, Attack);
-                    Fx.Lightning(PlayerCenter, t.Center, card.Def.tint, 0.07f, 0.25f);
+                    Vector2 hitPt = t.ClosestPoint(PlayerCenter);
+                    Fx.Lightning(PlayerCenter, hitPt, card.Def.tint, 0.07f, 0.25f);
                     t.lastArrowForm = card.Def;
-                    t.TakeDamage(dmg, "화살 찌르게", card.Def.tint, true);
-                    HitResolver.ApplyOnHit(this, card.Def, t, t.Center, (t.Center - (Vector3)PlayerCenter).normalized, card, dmg, false, null);
+                    t.TakeDamage(dmg, "화살 찌르게", card.Def.tint, true, hitPt);
+                    HitResolver.ApplyOnHit(this, card.Def, t, hitPt, (hitPt - PlayerCenter).normalized, card, dmg, false, null);
                     Log($"화살 찌르게: 버린 {card.Def.name} 이(가) {t.DisplayName}에게 적중");
                 }
             }

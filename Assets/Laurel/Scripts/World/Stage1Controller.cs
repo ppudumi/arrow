@@ -369,7 +369,11 @@ namespace Laurel
             float scaleMul = node.type == NodeType.Boss ? 1.35f : (eliteNode ? 1.15f : 1f);
 
             bool lateStage = node.layer >= 3;
-            int heavySlots = node.type == NodeType.Boss ? 1 : (lateStage ? Mathf.Max(1, count / 2) : (eliteNode && node.layer >= 2 ? 1 : 0));
+            int heavySlots = node.type == NodeType.Boss
+                ? 1
+                : (node.layer == 0
+                    ? (minotourTemplate != null ? 1 : 0)
+                    : (lateStage ? Mathf.Max(1, count / 2) : (eliteNode && node.layer >= 2 ? 1 : 0)));
             int largeSlots = node.type == NodeType.Boss ? 0 : (node.layer >= 1 ? (eliteNode ? 2 : 1) : 0);
 
             for (int i = 0; i < count; i++)
@@ -383,7 +387,9 @@ namespace Laurel
                 Vector2 pos = PickRandomEnemySpawn(d, spawnRng);
                 if (i < heavySlots && (minotourTemplate != null || warlockTemplate != null))
                 {
-                    string heavyId = (warlockTemplate != null && (minotourTemplate == null || spawnRng.Next(2) == 0)) ? "warlock" : "minotaur";
+                    string heavyId = (node.layer == 0 && minotourTemplate != null)
+                        ? "minotaur"
+                        : ((warlockTemplate != null && (minotourTemplate == null || spawnRng.Next(2) == 0)) ? "warlock" : "minotaur");
                     SpawnFromTable(heavyId, pos, hpMul, dmgMul, scaleMul, eliteNode);
                 }
                 else if (i < heavySlots + largeSlots)
@@ -1069,7 +1075,9 @@ namespace Laurel
 
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
+            vel.x = new ParticleSystem.MinMaxCurve(0f, 0f);
             vel.y = new ParticleSystem.MinMaxCurve(1.4f, 2.6f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
 
             var colOverLife = ps.colorOverLifetime;
             colOverLife.enabled = true;

@@ -16,7 +16,7 @@ namespace Laurel
         public int fixedSeed = 12345;
 
         [Header("맵 크기 (칸)")]
-        [Min(30)] public int width = 96;
+        [Min(30)] public int width = 64;
         [Min(24)] public int height = 32;
         [Tooltip("좌우 외벽 두께")]
         [Range(2, 4)] public int wallThickness = 2;
@@ -25,13 +25,13 @@ namespace Laurel
         [Tooltip("지면 윗면 최저 높이 (바닥에서 칸 수). 2 이상이어야 바닥 타일이 이어진다")]
         [Min(2)] public int groundMin = 3;
         [Tooltip("지면 윗면 최고 높이")]
-        public int groundMax = 12;
+        public int groundMax = 7;
         [Tooltip("같은 높이 구간 폭 (최소는 2 이상: Rule Tile 에 1칸 기둥용 조각이 없음)")]
-        public Vector2Int segmentWidth = new Vector2Int(4, 10);
+        public Vector2Int segmentWidth = new Vector2Int(7, 14);
         [Tooltip("다음 구간으로 올라가는 최대 칸. reachUp(2) 이하는 점프, 그보다 높은 단은 벽타기로 오르는 벽이 된다")]
-        [Range(0, 10)] public int maxStepUp = 5;
+        [Range(0, 10)] public int maxStepUp = 2;
         [Tooltip("다음 구간으로 내려갈 수 있는 최대 칸")]
-        [Range(0, 10)] public int maxStepDown = 5;
+        [Range(0, 10)] public int maxStepDown = 2;
         [Tooltip("시작 지점 평지 폭")]
         [Min(4)] public int spawnFlatWidth = 8;
 
@@ -59,7 +59,7 @@ namespace Laurel
 
         [Header("포탈·시작 지점")]
         [Tooltip("복귀 포탈과 시작 지점 사이 최소 가로 거리 (칸)")]
-        [Min(0)] public int minPortalDistance = 30;
+        [Min(0)] public int minPortalDistance = 22;
         [Tooltip("조건을 만족하지 못하면 시드를 바꿔 다시 생성하는 최대 횟수")]
         [Min(1)] public int maxRetries = 20;
     }

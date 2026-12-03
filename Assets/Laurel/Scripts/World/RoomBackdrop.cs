@@ -23,6 +23,7 @@ namespace Laurel
         [Tooltip("카메라를 따라가는 정도. 0 = 방에 고정, 1 = 화면에 고정. 클수록 멀리 있어 보인다")]
         [Range(0f, 1f)] public float parallax = 0.6f;
         public Color tint = Color.white;
+        [Range(0.2f, 1f)] public float darkness = 0.56f;
 
         [Header("이미지 바깥 채움 (경계 숨김)")]
         [Tooltip("이미지 위쪽 바깥을 채우는 하늘색 (이미지 맨 위 줄 평균색)")]
@@ -76,33 +77,37 @@ namespace Laurel
             root.gameObject.SetActive(show);
             if (!show) return;
 
+            Color Dim(Color c) => new Color(c.r * darkness * 0.96f, c.g * darkness * 0.98f, c.b * darkness * 1.04f, c.a);
+            Color dimSky = Dim(skyFill);
+            Color dimGround = Dim(groundFill);
+
             float w = Mathf.Max(1f, width);
             float h = w * image.rect.height / image.rect.width;
             float spriteW = image.rect.width / image.pixelsPerUnit;
             img.sprite = image;
-            img.color = tint;
+            img.color = Dim(tint);
             img.sortingOrder = sortingOrder;
             img.transform.localScale = new Vector3(w / spriteW, w / spriteW, 1f);
             img.transform.localPosition = (Vector3)(-(image.rect.size * 0.5f - image.pivot) / image.pixelsPerUnit * (w / spriteW)); // 피벗과 무관하게 가운데 정렬
 
             const float far = 400f; // 화면 밖까지 충분히
-            sky.color = skyFill;
+            sky.color = dimSky;
             sky.sortingOrder = sortingOrder;
             sky.transform.localScale = new Vector3(far, far, 1f);
             sky.transform.localPosition = new Vector3(0f, h * 0.5f + far * 0.5f - 0.01f, 0f);
-            ground.color = groundFill;
+            ground.color = dimGround;
             ground.sortingOrder = sortingOrder;
             ground.transform.localScale = new Vector3(far, far, 1f);
             ground.transform.localPosition = new Vector3(0f, -h * 0.5f - far * 0.5f + 0.01f, 0f);
 
             float sf = Mathf.Clamp(skyFade, 0f, h * 0.5f), gf = Mathf.Clamp(groundFade, 0f, h * 0.5f);
             skyBlend.enabled = sf > 0.001f;
-            skyBlend.color = skyFill;
+            skyBlend.color = dimSky;
             skyBlend.sortingOrder = sortingOrder + 1;
             skyBlend.transform.localScale = new Vector3(w + 0.02f, Mathf.Max(sf, 0.001f) / 64f, 1f);
             skyBlend.transform.localPosition = new Vector3(0f, h * 0.5f - sf * 0.5f, 0f);
             groundBlend.enabled = gf > 0.001f;
-            groundBlend.color = groundFill;
+            groundBlend.color = dimGround;
             groundBlend.sortingOrder = sortingOrder + 1;
             groundBlend.transform.localScale = new Vector3(w + 0.02f, Mathf.Max(gf, 0.001f) / 64f, 1f);
             groundBlend.transform.localPosition = new Vector3(0f, -h * 0.5f + gf * 0.5f, 0f);

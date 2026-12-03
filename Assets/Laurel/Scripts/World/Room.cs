@@ -588,7 +588,7 @@ namespace Laurel
             foreach (var e in new List<Enemy>(Enemies))
             {
                 if (e == null || !e.IsAlive || e == exclude) continue;
-                if (e.DistanceFrom(center) <= radius) e.TakeDamage(damage, label, color, false);
+                if (e.DistanceFrom(center) <= radius) e.TakeDamage(damage, label, color, false, e.ClosestPoint(center));
             }
         }
 
@@ -665,7 +665,7 @@ namespace Laurel
                             if (d <= z.radius) e.Status.inOil = true;
                             break;
                         case ZoneKind.Fire:
-                            if (d <= z.radius && Random.value < dt * 2f) e.TakeDamage(st.oilFireDps * 0.5f, "불꽃 장판", new Color(1f, 0.5f, 0.1f), false);
+                            if (d <= z.radius && Random.value < dt * 2f) e.TakeDamage(st.oilFireDps * 0.5f, "불꽃 장판", new Color(1f, 0.5f, 0.1f), false, e.FeetPosition);
                             break;
                         case ZoneKind.Wave:
                             if (Mathf.Abs(e.Center.x - z.center.x) <= z.radius && Mathf.Abs(e.Center.y - z.center.y) <= 4f)

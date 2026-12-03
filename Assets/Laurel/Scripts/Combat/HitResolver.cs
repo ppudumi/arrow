@@ -56,7 +56,7 @@ namespace Laurel
                 warlock.MarkHitPoint(point, dir);
             }
             bool wasAlive = enemy.IsAlive;
-            enemy.TakeDamage(dmg, form.name, form.tint, true);
+            enemy.TakeDamage(dmg, form.name, form.tint, true, point);
             c.Stats.hitsLanded++;
             Fx.Burst(point, form.tint, 5, 4f, 0.12f, 0.3f);
             Sfx.Play("hit", 0.7f);
@@ -65,6 +65,10 @@ namespace Laurel
 
             outcome.killed = !enemy.IsAlive;
             if (wasAlive && outcome.killed && src == HitSource.Pull) Fx.KillStrikeLine(point, dir);
+            bool isDashShot = src == HitSource.Shot && shot != null && shot.isDashAttack;
+            bool inArcheryTest = GameRoot.I != null && GameRoot.I.InArcheryTest;
+            if (isDashShot && ((wasAlive && outcome.killed) || inArcheryTest))
+                Fx.Hitstop();
 
             // 카드 상태 변화
             switch (form.effect)
@@ -125,7 +129,7 @@ namespace Laurel
             enemy.lastArrowForm = p.form;
             enemy.lastArrowDamage = p.damage;
             bool wasAlive = enemy.IsAlive;
-            enemy.TakeDamage(dmg, p.label, p.form.tint, true);
+            enemy.TakeDamage(dmg, p.label, p.form.tint, true, point);
             c.Stats.phantomHits++;
             ApplyOnHit(c, p.form, enemy, point, dir, null, dmg, true, null);
         }

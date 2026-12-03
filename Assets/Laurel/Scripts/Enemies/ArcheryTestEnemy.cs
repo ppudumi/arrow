@@ -35,7 +35,11 @@ namespace Laurel
         private float hpTrailDelay;
         private bool initialized;
 
+        public override Vector3 Center => transform.position + (Vector3)hitboxOffset;
+        public override Vector2 FeetPosition => (Vector2)transform.position;
+
         public override void Knockback(Vector2 v) { }
+        protected override void ApplyMotion(float dt) { velocity = Vector2.zero; kb = Vector2.zero; }
 
         public bool IsHeadHit(Transform part, Vector2 worldPoint)
         {
@@ -120,7 +124,20 @@ namespace Laurel
 
             ContactDamage = 0f;
             goldValue = 0;
-            usesGravity = true;
+            usesGravity = false;
+            velocity = Vector2.zero;
+            kb = Vector2.zero;
+
+            // 바닥에 정확히 발이 닿도록 스냅 (공중에 뜨지 않게)
+            var groundHit = Physics2D.Raycast((Vector2)transform.position + Vector2.up * 2f, Vector2.down, 40f, Layers.TerrainMask);
+            if (groundHit.collider != null)
+            {
+                transform.position = new Vector3(transform.position.x, groundHit.point.y, transform.position.z);
+            }
+            else if (room != null)
+            {
+                transform.position = new Vector3(transform.position.x, room.InnerBounds.yMin, transform.position.z);
+            }
 
             if (room != null && !room.Enemies.Contains(this))
                 room.Enemies.Add(this);
@@ -184,59 +201,10 @@ namespace Laurel
         protected override void Think(float dt)
         {
             EnsureInitialized();
-            velocity.x = 0f;
+            velocity = Vector2.zero;
+            kb = Vector2.zero;
             UpdateHpBarTrail(dt);
-            if (cd > 0f) cd -= dt;
-
-            if (Room == null || Room.IsPlayerHidden || Room.Player == null)
-            {
-                if (enemyState != State.Idle) SetVisualState(State.Idle);
-                return;
-            }
-
-            Vector2 playerCenter = (Vector2)Room.Player.transform.position + Vector2.up * 0.9f;
-            float dist = Vector2.Distance((Vector2)Center, playerCenter);
-
-            switch (enemyState)
-            {
-                case State.Idle:
-                    float dx = playerCenter.x - Center.x;
-                    if (Mathf.Abs(dx) > 0.05f)
-                    {
-                        facing = dx >= 0f ? 1f : -1f;
-                        if (visualSr != null) visualSr.flipX = facing > 0f;
-                        if (headCol != null) headCol.offset = new Vector2(headHitboxOffset.x * facing, headHitboxOffset.y);
-                    }
-                    if (cd <= 0f && dist <= attackRange)
-                    {
-                        stateTimer = attackReadyTime;
-                        SetVisualState(State.AttackReady);
-                    }
-                    break;
-
-                case State.AttackReady:
-                    stateTimer -= dt;
-                    if (stateTimer <= 0f)
-                    {
-                        stateTimer = attackTime;
-                        SetVisualState(State.Attack);
-                        Vector2 strikePos = (Vector2)Center + new Vector2(facing * 1.4f, 0.1f);
-                        Fx.Burst(strikePos, new Color(1f, 0.35f, 0.25f), 10, 6f, 0.16f, 0.28f, 0f);
-                        Sfx.Play("swing", 0.7f, 0.8f);
-                        if (dist <= attackRange + 0.6f)
-                            Room.Player.Hurt(attackDamage, DisplayName);
-                    }
-                    break;
-
-                case State.Attack:
-                    stateTimer -= dt;
-                    if (stateTimer <= 0f)
-                    {
-                        cd = attackCooldown;
-                        SetVisualState(State.Idle);
-                    }
-                    break;
-            }
+            if (enemyState != State.Idle) SetVisualState(State.Idle);
         }
 
         private void SetVisualState(State next)
@@ -258,6 +226,22 @@ namespace Laurel
                     visualSr.transform.localPosition = new Vector3(attackVisualOffset.x * facing, attackVisualOffset.y, 0f);
                     break;
             }
+        }
+
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
+        {
+            base.TakeDamage(amount, label, color, isArrowHit, hitPoint, singleSlash);
+            if (Hp < 1f) Hp = 1f;
+            UpdateHpBar();
+        }
+
+        public override void TakeTrueDamage(float amount, string label)
+        {
+            if (dead) return;
+            Hp = Mathf.Max(1f, Hp - amount);
+            DamageTaken += amount;
+            DamagePopup.Spawn(Center + Vector3.up * (halfSize.y + 0.5f), Mathf.Max(1, Mathf.RoundToInt(amount)), false, new Color(0.75f, 0.85f, 1f));
+            UpdateHpBar();
         }
 
         protected override void OnDamaged(float amount)

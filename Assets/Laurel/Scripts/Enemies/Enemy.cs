@@ -143,7 +143,7 @@ namespace Laurel
         public int expValue = 15;
         public float speed;
         /// <summary>검증용: 받은 피해 누적</summary>
-        public float DamageTaken { get; private set; }
+        public float DamageTaken { get; protected set; }
         public int HitsTaken { get; private set; }
 
         protected SpriteRenderer bodySr;
@@ -161,8 +161,8 @@ namespace Laurel
         protected int state;
         private float contactCd;
 
-        public Vector3 Center => transform.position;
-        public Vector2 FeetPosition => (Vector2)transform.position - new Vector2(0f, halfSize.y);
+        public virtual Vector3 Center => transform.position;
+        public virtual Vector2 FeetPosition => (Vector2)transform.position - new Vector2(0f, halfSize.y);
         public float Radius => Mathf.Max(halfSize.x, halfSize.y);
         public Vector2 HalfSize => halfSize;
 
@@ -293,7 +293,7 @@ namespace Laurel
             return Mathf.Clamp(pushX, -1f, 1f);
         }
 
-        protected void ApplyMotion(float dt)
+        protected virtual void ApplyMotion(float dt)
         {
             if (usesGravity) velocity.y -= gravity * dt;
             Vector2 v = velocity;
@@ -399,7 +399,7 @@ namespace Laurel
 
         // ───────────── 피해 ─────────────
 
-        public virtual void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public virtual void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
             if (dead || amount <= 0f) return;
             if (Status.calamity > 0) { amount *= 2f; Status.calamity--; Fx.Text(Center + Vector3.up * 0.8f, "재앙!", new Color(0.7f, 0.3f, 1f), 20, 0.6f); }
@@ -412,7 +412,10 @@ namespace Laurel
             Color popColor = frenzy ? new Color(0.45f, 0.88f, 1f, 1f) : color;
             int dmgInt = Mathf.Max(1, Mathf.RoundToInt(amount));
             DamagePopup.Spawn(Center + Vector3.up * (halfSize.y + 0.2f), dmgInt, frenzy, popColor);
-            Fx.HitFlashAndSmoke(Center, popColor);
+            Vector2 fxPos = hitPoint ?? (Vector2)Center;
+            Fx.HitFlashAndSmoke(fxPos, popColor, singleSlash);
+            if (Def != null && Def.ai == "dummy")
+                Fx.BloodSplatter(fxPos, Center);
             if (isArrowHit && Status.resonanceDamage > 0f && Room != null)
             {
                 float rd = Status.resonanceDamage;
@@ -425,7 +428,7 @@ namespace Laurel
             if (Hp <= 0f) Die();
         }
 
-        public void TakeTrueDamage(float amount, string label)
+        public virtual void TakeTrueDamage(float amount, string label)
         {
             if (dead) return;
             Hp -= amount;

@@ -38,6 +38,8 @@ namespace Laurel
         public SpriteRenderer backdropImage, skyFill, groundFill, skyBlend, groundBlend;
         [Range(0f, 1f)] public float parallax = 0.8f;
         public float skyFade = 1.5f, groundFade = 2f;
+        [Range(0.2f, 1f)] public float backdropDarkness = 0.56f;
+        [Range(0.2f, 1f)] public float parallaxDarkness = 0.54f;
 
         [Header("화면 밖 채움 (Rule Tile 가장자리가 보이지 않게 맵 바깥까지 지형을 이어 그린다)")]
         public int outsidePadding = 6;
@@ -613,6 +615,12 @@ namespace Laurel
             baseBackdropScale = scale;
             baseBackdropPivotOff = pivotOff;
             EnsureCloudParallaxLayers(s);
+            Color dimCol = new Color(backdropDarkness * 0.96f, backdropDarkness * 0.98f, backdropDarkness * 1.04f, 1f);
+            backdropImage.color = dimCol;
+            for (int i = 0; i < cloudLayers.Length; i++)
+                if (cloudLayers[i] != null) cloudLayers[i].color = dimCol;
+            if (skyFill != null) skyFill.color = new Color(skyFill.color.r * dimCol.r, skyFill.color.g * dimCol.g, skyFill.color.b * dimCol.b, skyFill.color.a);
+            if (groundFill != null) groundFill.color = new Color(groundFill.color.r * dimCol.r, groundFill.color.g * dimCol.g, groundFill.color.b * dimCol.b, groundFill.color.a);
             const float far = 400f;
             Fill(skyFill, new Vector2(0f, h * 0.5f + far * 0.5f - 0.01f), new Vector2(far, far));
             Fill(groundFill, new Vector2(0f, -h * 0.5f - far * 0.5f + 0.01f), new Vector2(far, far));
@@ -829,7 +837,7 @@ namespace Laurel
             var sr = prop.AddComponent<SpriteRenderer>();
             sr.sprite = spr;
             sr.sortingOrder = sortingOrder;
-            sr.color = tint;
+            sr.color = new Color(tint.r * parallaxDarkness * 0.95f, tint.g * parallaxDarkness * 0.97f, tint.b * parallaxDarkness * 1.04f, tint.a);
             sr.flipX = flipX;
 
             backDecorItems.Add(new BackDecorItem

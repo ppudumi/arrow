@@ -17,6 +17,15 @@ namespace Laurel
         public abstract RetrievalStyle Style { get; }
         public virtual bool ArrowsStickToEnemies => true;
         public virtual float CooldownRemaining => 0f;
+        /// <summary>기본 대시공격(화살 강화 발사) 사용 여부. 데메테르 등 전용 대시공격을 쓰는 보조무기는 false.</summary>
+        public virtual bool UsesArrowDashAttack => true;
+
+        /// <summary>대시 중 공격 입력 처리. 데메테르를 제외한 보조 회수 방식은 기존 화살 대시공격을 수행한다.</summary>
+        public virtual void HandleDashAttack(ref CombatInput input, bool isDashing, bool inputEnabled)
+        {
+            if (isDashing && inputEnabled && combat.Quiver != null && combat.Quiver.Count > 0 && input.fireDown)
+                input.fireUp = true;
+        }
 
         public virtual void Tick(CombatInput input, float dt) { AutoPickup(); }
 
@@ -435,6 +444,7 @@ namespace Laurel
         private float throwCooldown;
         private bool charging;
         private float chargeElapsed;
+        private bool dashAttackUsed;
 
         public int Swings { get; private set; }
         public bool IsCharging => charging && throwCooldown <= 0f;
@@ -444,8 +454,29 @@ namespace Laurel
         public DemeterHarvest(PlayerCombat c) : base(c) { }
         public override RetrievalStyle Style => RetrievalStyle.Demeter;
         public override float CooldownRemaining => cooldown;
+        public override bool UsesArrowDashAttack => false;
         public float SwingInterval => Cfg.apolloBaseInterval * Cfg.demeterIntervalFactor / combat.AttackSpeedMultiplier;
         public float SlashRadius => Cfg.demeterRadius * 1.35f;
+        public float DashWhirlwindRadius => SlashRadius * 1.45f;
+
+        public override void HandleDashAttack(ref CombatInput input, bool isDashing, bool inputEnabled)
+        {
+            if (!isDashing)
+            {
+                dashAttackUsed = false;
+                return;
+            }
+            bool trigger = inputEnabled && !dashAttackUsed && input.fireDown;
+            // 데메테르 대시 중에는 일반 화살 발사 대신 원형 낫 대시공격 수행
+            input.fireDown = false;
+            input.fireHeld = false;
+            input.fireUp = false;
+            if (trigger)
+            {
+                dashAttackUsed = true;
+                PerformDashWhirlwind(input.aimWorld);
+            }
+        }
 
         public bool InSector(Vector2 origin, Vector2 dir, Vector2 point)
         {
@@ -497,8 +528,9 @@ namespace Laurel
             cooldown = SwingInterval;
             Swings++;
             combat.PlayFireFeedback(dir);
-            Sfx.Play("swing");
-            Fx.ScytheSlash(origin, dir, SlashRadius, Cfg.demeterAngle, 0.16f);
+            Sfx.Play("aresSlash", 0.85f, 1f);
+            var fxGo = new GameObject("DemeterHarvestSlashFx");
+            fxGo.AddComponent<DemeterWhirlwindSlashFx>().InitHarvestSlash(combat, SlashRadius * 2.0f, dir);
             Fx.Burst(origin + dir * (SlashRadius * 0.55f), new Color(0.35f, 1f, 0.5f), 10, 6.5f, 0.14f, 0.28f, 2f);
             float damage = combat.Attack * Cfg.demeterDamageMultiplier;
             if (combat.Room != null)
@@ -506,7 +538,7 @@ namespace Laurel
                 foreach (var e in new List<Enemy>(combat.Room.Enemies))
                 {
                     if (e == null || !e.IsAlive) continue;
-                    if (InSector(origin, dir, e.ClosestPoint(origin)) || InSector(origin, dir, e.Center)) e.TakeDamage(damage, "수확", new Color(1f, 0.9f, 0.4f), false);
+                    if (InSector(origin, dir, e.ClosestPoint(origin)) || InSector(origin, dir, e.Center)) e.TakeDamage(damage, "수확", new Color(1f, 0.9f, 0.4f), false, e.ClosestPoint(origin), true);
                 }
             }
             scratch.Clear();
@@ -524,7 +556,7 @@ namespace Laurel
             throwCooldown = ThrowCooldownDuration;
             Swings++;
             combat.PlayFireFeedback(dir);
-            Sfx.Play("swing", 1f, 0.85f);
+            Sfx.Play("aresSlash", 0.85f, 0.9f);
             Fx.Burst(origin + dir * 0.6f, new Color(0.45f, 1f, 0.6f), 10, 6f, 0.16f, 0.3f);
 
             var go = new GameObject("DemeterThrownScythe");
@@ -534,10 +566,320 @@ namespace Laurel
             combat.Log("수확 투척: 날아가는 낫 발사 (쿨타임 3초)");
         }
 
+        private void PerformDashWhirlwind(Vector2 aimWorld)
+        {
+            Vector2 origin = combat.PlayerCenter;
+            Vector2 aimDir = combat.AimDirectionFrom(origin, aimWorld);
+            float radius = DashWhirlwindRadius;
+            float damage = combat.Attack * Cfg.demeterDamageMultiplier * 1.6f;
+            Swings++;
+
+            Sfx.Play("aresSlash", 0.85f, 1.15f);
+            CameraRig.Shake(0.14f);
+            Fx.Burst(origin, new Color(0.35f, 1f, 0.55f), 14, 7.5f, 0.14f, 0.28f, 2f);
+
+            var fxGo = new GameObject("DemeterDashWhirlwindFx");
+            fxGo.AddComponent<DemeterWhirlwindSlashFx>().Init(combat, radius * 2.0f, aimDir);
+
+            bool hitstopTriggered = false;
+            bool inArcheryTest = GameRoot.I != null && GameRoot.I.InArcheryTest;
+            var hitTargets = new List<Enemy>();
+            if (combat.Room != null)
+            {
+                foreach (var e in new List<Enemy>(combat.Room.Enemies))
+                {
+                    if (e == null || !e.IsAlive) continue;
+                    if (e.DistanceFrom(origin) <= radius)
+                    {
+                        bool wasAlive = e.IsAlive;
+                        e.TakeDamage(damage, "수확 회전 베기", new Color(0.45f, 1f, 0.65f), false, e.ClosestPoint(origin), true);
+                        if ((wasAlive && !e.IsAlive) || inArcheryTest) hitstopTriggered = true;
+                        Vector2 push = ((Vector2)e.Center - origin);
+                        if (push.sqrMagnitude > 0.001f) e.Knockback(push.normalized * 6.5f);
+                        if (e.IsAlive) hitTargets.Add(e);
+                    }
+                }
+            }
+            if (hitstopTriggered) Fx.Hitstop();
+
+            scratch.Clear();
+            foreach (var a in combat.Bodies)
+            {
+                if (a.IsOnField && Vector2.Distance(a.transform.position, origin) <= radius)
+                    scratch.Add(a);
+            }
+            int rec = 0;
+            foreach (var a in scratch) if (combat.TryRecover(a, "수확 대시")) rec++;
+            int pulled = PullAllFieldArrows(26f, 1.5f, "수확 대시");
+            int stuck = combat.StickAllQuiverArrowsToEnemies(hitTargets, origin);
+            combat.Log($"수확 대시 베기: 피해 {damage:0.#}, 화살 {stuck}발 박힘, {rec}발 회수 (추가 귀환 {pulled}발)");
+        }
+
         public override string StatusText()
         {
             if (throwCooldown > 0f) return $"R: 수확 · 투척 대기 {throwCooldown:0.0}초";
             return cooldown > 0f ? $"R: 수확 (대기 {cooldown:0.0}초)" : "R: 수확 / 0.5초 차징: 낫 투척";
+        }
+    }
+
+    /// <summary>데메테르 대시공격 원형 슬래쉬 이펙트: 플레이어 중심에서 빠르게 자전하며 0.2초마다 다음 이미지로 전환한다.</summary>
+    public class DemeterWhirlwindSlashFx : MonoBehaviour
+    {
+        private const float FrameDuration = 0.10f;
+        private const float SpinSpeedDeg = -1440f;
+
+        private static readonly string[] FramePaths =
+        {
+            "LaurelFx/demeter-circle-slash-0",
+            "LaurelFx/demeter-circle-slash-2",
+            "LaurelFx/demeter-circle-slash-3"
+        };
+
+        private const string HarvestSlashPath = "LaurelFx/demeter-r-slash";
+        private static Sprite[] cachedFrames;
+        private static Sprite cachedHarvestSlashSprite;
+        private static ParticleSystem sharedSparkPs;
+        private static Material sharedSparkMat;
+        private static Texture2D sharedSparkTex;
+
+        private PlayerCombat combat;
+        private Transform spinVisual;
+        private SpriteRenderer sr;
+        private float elapsed;
+        private float sparkEmitTimer;
+        private float slashRadius;
+        private float tiltRad;
+        private Vector2 ellipseScale = new Vector2(1.50f, 0.94f);
+        private float totalDuration = FrameDuration * 3f;
+        private bool singleHarvestSlash;
+        private int curFrame = -1;
+
+        private static void EnsureSparkParticles()
+        {
+            if (sharedSparkPs != null) return;
+            var go = new GameObject("DemeterWhirlwindSparks") { layer = PixelRenderEffect.FxOverlayRenderLayer };
+            sharedSparkPs = go.AddComponent<ParticleSystem>();
+            var main = sharedSparkPs.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.48f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.55f, 0.95f);
+            main.startSpeed = 0f;
+            main.maxParticles = 160;
+
+            var em = sharedSparkPs.emission;
+            em.enabled = false;
+
+            var col = sharedSparkPs.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(new Color(0.53f, 1f, 0.75f), 0.35f),
+                    new GradientColorKey(new Color(0.14f, 0.79f, 0.47f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(1f, 0f),
+                    new GradientAlphaKey(0.85f, 0.5f),
+                    new GradientAlphaKey(0f, 1f)
+                });
+            col.color = grad;
+
+            var sizeOverLife = sharedSparkPs.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+
+            var psr = go.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                if (sharedSparkTex == null)
+                {
+                    // 양옆이 뾰족한 16x16 막대(스핀들) 픽셀 텍스처 (X축 방향)
+                    sharedSparkTex = new Texture2D(16, 16, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+                    var px = new Color32[16 * 16];
+                    for (int x = 0; x < 16; x++)
+                    {
+                        if (x == 0 || x == 15)
+                        {
+                            px[7 * 16 + x] = new Color32(190, 255, 220, 220);
+                        }
+                        else if (x <= 2 || x >= 13)
+                        {
+                            px[7 * 16 + x] = new Color32(255, 255, 255, 255);
+                        }
+                        else if (x <= 4 || x >= 11)
+                        {
+                            px[7 * 16 + x] = new Color32(255, 255, 255, 255);
+                            px[6 * 16 + x] = new Color32(136, 255, 190, 190);
+                            px[8 * 16 + x] = new Color32(136, 255, 190, 190);
+                        }
+                        else
+                        {
+                            px[7 * 16 + x] = new Color32(255, 255, 255, 255);
+                            px[6 * 16 + x] = new Color32(215, 255, 235, 240);
+                            px[8 * 16 + x] = new Color32(215, 255, 235, 240);
+                            if (x >= 6 && x <= 9)
+                            {
+                                px[5 * 16 + x] = new Color32(36, 201, 120, 120);
+                                px[9 * 16 + x] = new Color32(36, 201, 120, 120);
+                            }
+                        }
+                    }
+                    sharedSparkTex.SetPixels32(px);
+                    sharedSparkTex.Apply();
+                }
+                if (sharedSparkMat == null)
+                    sharedSparkMat = new Material(Shader.Find("Sprites/Default")) { mainTexture = sharedSparkTex };
+                psr.sharedMaterial = sharedSparkMat;
+                psr.sortingOrder = 23;
+            }
+        }
+
+        private void EmitRingSparks(Vector2 center, int count)
+        {
+            if (count <= 0) return;
+            EnsureSparkParticles();
+            if (sharedSparkPs == null) return;
+
+            float cosT = Mathf.Cos(tiltRad);
+            float sinT = Mathf.Sin(tiltRad);
+            for (int i = 0; i < count; i++)
+            {
+                float ang = Random.Range(0f, Mathf.PI * 2f);
+                float r = Random.Range(slashRadius * 0.55f, slashRadius * 1.02f);
+                Vector2 localOff = new Vector2(Mathf.Cos(ang) * ellipseScale.x, Mathf.Sin(ang) * ellipseScale.y);
+                Vector2 localTan = new Vector2(Mathf.Sin(ang) * ellipseScale.x, -Mathf.Cos(ang) * ellipseScale.y).normalized; // 자전(시계) 방향 접선
+                Vector2 ellipseOffset = new Vector2(localOff.x * cosT - localOff.y * sinT, localOff.x * sinT + localOff.y * cosT);
+                Vector2 tangent = new Vector2(localTan.x * cosT - localTan.y * sinT, localTan.x * sinT + localTan.y * cosT);
+                Vector2 dir = ellipseOffset.normalized;
+                Vector2 vel = tangent * Random.Range(5.5f, 10.5f) + dir * Random.Range(1.4f, 3.6f);
+                float rotDeg = -Mathf.Atan2(vel.y, vel.x) * Mathf.Rad2Deg;
+
+                var emit = new ParticleSystem.EmitParams
+                {
+                    position = center + ellipseOffset * r,
+                    velocity = vel,
+                    rotation = rotDeg,
+                    startSize = Random.Range(0.55f, 0.95f),
+                    startLifetime = Random.Range(0.28f, 0.48f),
+                    startColor = Color.Lerp(Color.white, new Color(0.45f, 1f, 0.68f), Random.value)
+                };
+                sharedSparkPs.Emit(emit, 1);
+            }
+        }
+
+        private static void EnsureFrames()
+        {
+            if (cachedFrames != null) return;
+            cachedFrames = new Sprite[FramePaths.Length];
+            for (int i = 0; i < FramePaths.Length; i++)
+            {
+                var tex = Resources.Load<Texture2D>(FramePaths[i]);
+                if (tex == null) continue;
+                tex.filterMode = FilterMode.Point;
+                cachedFrames[i] = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+            }
+        }
+
+        public void Init(PlayerCombat c, float worldDiameter, Vector2 aimDir)
+        {
+            Setup(c, worldDiameter, aimDir, new Vector2(1.50f, 0.94f), FrameDuration * FramePaths.Length, false);
+        }
+
+        public void InitHarvestSlash(PlayerCombat c, float worldDiameter, Vector2 aimDir)
+        {
+            Setup(c, worldDiameter, aimDir, new Vector2(2.25f, 0.72f), 0.20f, true);
+        }
+
+        private void Setup(PlayerCombat c, float worldDiameter, Vector2 aimDir, Vector2 scale, float duration, bool harvestSlash)
+        {
+            combat = c;
+            slashRadius = Mathf.Max(1f, worldDiameter * 0.5f);
+            ellipseScale = scale;
+            totalDuration = duration;
+            singleHarvestSlash = harvestSlash;
+            EnsureFrames();
+
+            // 마우스 방향에 맞춰 타원 기울기 회전 적용
+            Vector2 d = aimDir.sqrMagnitude > 0.0001f ? aimDir.normalized : Vector2.right;
+            tiltRad = Mathf.Atan2(d.y, d.x);
+            transform.rotation = Quaternion.Euler(0f, 0f, tiltRad * Mathf.Rad2Deg);
+            transform.localScale = new Vector3(ellipseScale.x, ellipseScale.y, 1f);
+
+            var visGo = new GameObject("SpinVisual") { layer = PixelRenderEffect.FxOverlayRenderLayer };
+            visGo.transform.SetParent(transform, false);
+            visGo.transform.localScale = Vector3.one * Mathf.Max(2f, worldDiameter);
+            if (singleHarvestSlash)
+                visGo.transform.localRotation = Quaternion.Euler(0f, 0f, 95f);
+            spinVisual = visGo.transform;
+
+            sr = visGo.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = 22;
+            if (combat != null)
+            {
+                Vector2 p = combat.PlayerCenter;
+                transform.position = new Vector3(p.x, p.y, -0.15f);
+                EmitRingSparks(p, 36);
+            }
+            if (singleHarvestSlash)
+            {
+                if (cachedHarvestSlashSprite == null)
+                {
+                    var tex = Resources.Load<Texture2D>(HarvestSlashPath);
+                    if (tex != null)
+                    {
+                        tex.filterMode = FilterMode.Point;
+                        cachedHarvestSlashSprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width, 0, SpriteMeshType.FullRect);
+                    }
+                }
+                if (sr != null) sr.sprite = cachedHarvestSlashSprite;
+            }
+            else
+            {
+                ApplyFrame(0);
+            }
+        }
+
+        private void ApplyFrame(int idx)
+        {
+            if (idx == curFrame || cachedFrames == null || idx < 0 || idx >= cachedFrames.Length) return;
+            curFrame = idx;
+            if (sr != null) sr.sprite = cachedFrames[idx];
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            elapsed += dt;
+
+            if (elapsed >= totalDuration)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            if (!singleHarvestSlash)
+            {
+                int nextFrame = Mathf.FloorToInt(elapsed / FrameDuration);
+                ApplyFrame(nextFrame);
+            }
+
+            if (combat != null)
+            {
+                Vector2 p = combat.PlayerCenter;
+                transform.position = new Vector3(p.x, p.y, -0.15f);
+                sparkEmitTimer -= dt;
+                if (sparkEmitTimer <= 0f)
+                {
+                    sparkEmitTimer = 0.03f;
+                    EmitRingSparks(p, 6);
+                }
+            }
+            if (spinVisual != null)
+                spinVisual.Rotate(0f, 0f, SpinSpeedDeg * dt);
         }
     }
 
@@ -585,6 +927,7 @@ namespace Laurel
             damage = dmg;
             angleZ = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
 
+            gameObject.layer = PixelRenderEffect.FxOverlayRenderLayer;
             var sp = LoadScytheSprite();
             sr = gameObject.AddComponent<SpriteRenderer>();
             sr.sprite = sp;
@@ -599,7 +942,7 @@ namespace Laurel
         private void SpawnAfterimage()
         {
             if (sr == null || sr.sprite == null) return;
-            var ghost = new GameObject("DemeterScytheGhost");
+            var ghost = new GameObject("DemeterScytheGhost") { layer = PixelRenderEffect.FxOverlayRenderLayer };
             ghost.transform.position = transform.position + new Vector3(0f, 0f, 0.01f);
             ghost.transform.rotation = transform.rotation;
             ghost.transform.localScale = transform.localScale;
@@ -695,7 +1038,7 @@ namespace Laurel
                     if (e.DistanceFrom(pos) <= HitRadius)
                     {
                         hitEnemies.Add(e);
-                        e.TakeDamage(damage, "수확", new Color(1f, 0.9f, 0.4f), false);
+                        e.TakeDamage(damage, "수확", new Color(1f, 0.9f, 0.4f), false, e.ClosestPoint(pos), true);
                     }
                 }
             }
@@ -792,7 +1135,12 @@ namespace Laurel
                 foreach (var e in EnemiesOnSegment(a, b))
                 {
                     struck = true;
-                    if (damaged.Add(e)) e.TakeDamage(damage, "뇌우", new Color(1f, 0.95f, 0.4f), false);
+                    if (damaged.Add(e))
+                    {
+                        Vector2 ab = b - a;
+                        float t = ab.sqrMagnitude > 0.0001f ? Mathf.Clamp01(Vector2.Dot((Vector2)e.Center - a, ab) / ab.sqrMagnitude) : 0f;
+                        e.TakeDamage(damage, "뇌우", new Color(1f, 0.95f, 0.4f), false, e.ClosestPoint(a + ab * t));
+                    }
                 }
                 Fx.Lightning(a, b, struck ? new Color(1f, 0.95f, 0.4f) : new Color(0.5f, 0.75f, 1f, 0.7f), struck ? 0.12f : 0.05f, 0.45f);
             }
@@ -802,7 +1150,7 @@ namespace Laurel
                 var e = arrow.StuckEnemy;
                 Vector2 p = arrow.transform.position;
                 Fx.Lightning(p + new Vector2(Random.Range(-0.6f, 0.6f), 4f), p, new Color(1f, 0.95f, 0.4f), 0.1f, 0.45f);
-                if (damaged.Add(e)) e.TakeDamage(damage, "뇌우", new Color(1f, 0.95f, 0.4f), false);
+                if (damaged.Add(e)) e.TakeDamage(damage, "뇌우", new Color(1f, 0.95f, 0.4f), false, p);
             }
             int rec = 0;
             foreach (var a in chain) if (combat.TryRecover(a, "뇌우")) rec++;

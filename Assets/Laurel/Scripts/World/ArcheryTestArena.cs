@@ -47,22 +47,6 @@ namespace Laurel
             new Vector3(13f, 2.5f, 4f),   // J
             new Vector3(23f, 5f, 5f),     // K 먼 높은 표적
         };
-        [Tooltip("허수아비 위치: x, 서 있을 면의 윗면 높이 (바닥 = -11, 발판 = 발판 y + 0.3)")]
-        public Vector2[] dummies =
-        {
-            new Vector2(-15f, -11f),   // 가까운 바닥 (시작점에서 9.5)
-            new Vector2(-5f, -11f),    // 중간 바닥 (19.5)
-            new Vector2(9f, -11f),     // 먼 바닥 (33.5, 직사 사거리 32 경계)
-            new Vector2(17f, -11f),    // 더 먼 바닥 (41.5)
-            new Vector2(26f, -11f),    // 맨 끝 바닥 (50.5)
-            new Vector2(-20f, 0.8f),   // C 왼쪽 높은 곳
-            new Vector2(3f, -2.2f),    // E 가운데 중간 높이
-            new Vector2(4f, 7.3f),     // G 가운데 가장 높은 곳
-            new Vector2(19f, -2.2f),   // I 먼 중간 높이
-            new Vector2(23f, 5.3f),    // K 먼 높은 곳
-        };
-        [Tooltip("허수아비 최대 체력. 체력이 바닥나기 전에 다시 차서 쓰러지지 않는다")]
-        public float dummyHp = 99999f;
 
         public float ReferenceWidth => referenceWidth > 0f ? referenceWidth : DB.Balance.world.arenaSize;
         public float Width => ReferenceWidth * widthMultiplier;

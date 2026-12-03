@@ -56,6 +56,7 @@ namespace Laurel
             {
                 if (I.particles.Count > 400) break;
                 var sr = I.particlePool.Count > 0 ? I.particlePool.Pop() : MakeParticle();
+                sr.sprite = Art.Square;
                 sr.gameObject.SetActive(true);
                 sr.transform.position = pos;
                 sr.color = color;
@@ -160,6 +161,7 @@ namespace Laurel
             {
                 if (I.particles.Count > 400) break;
                 var sr = I.particlePool.Count > 0 ? I.particlePool.Pop() : MakeParticle();
+                sr.sprite = Art.Square;
                 sr.gameObject.SetActive(true);
                 sr.transform.position = pos + Random.insideUnitCircle * 0.14f;
                 sr.color = color;
@@ -172,21 +174,142 @@ namespace Laurel
         }
 
         /// <summary>피격 시 큼직하고 번쩍이는 섬광·파동과 함께 연기를 피워 올린다.</summary>
-        public static void HitFlashAndSmoke(Vector2 pos, Color accentColor)
+        public static void HitFlashAndSmoke(Vector2 pos, Color accentColor, bool singleSlash = false)
         {
             if (I == null) return;
-            // 1. 큼직한 번쩍임 (밝은 코어 섬광 + X자 히트 스파크)
-            Burst(pos, new Color(1f, 0.98f, 0.86f, 1f), 10, 9.5f, 0.34f, 0.20f, 3.5f);
+            // 1. 큼직한 번쩍임 (밝은 코어 섬광 + 아레스식 양끝 뾰족 X자 / 데메테르 일자 참격)
+            Burst(pos, new Color(1f, 0.98f, 0.86f, 1f), 18, 14f, 0.52f, 0.24f, 3.5f);
 
-            float r = 0.85f;
-            float ang = Random.Range(-0.25f, 0.25f);
-            Vector2 d1 = new Vector2(Mathf.Cos(ang + 0.785f), Mathf.Sin(ang + 0.785f)) * r;
-            Vector2 d2 = new Vector2(Mathf.Cos(ang - 0.785f), Mathf.Sin(ang - 0.785f)) * r;
-            Polyline(new[] { (Vector3)(pos - d1), (Vector3)(pos + d1) }, new Color(1f, 0.98f, 0.85f, 0.95f), 0.22f, 0.10f, 65);
-            Polyline(new[] { (Vector3)(pos - d2), (Vector3)(pos + d2) }, new Color(accentColor.r, accentColor.g, accentColor.b, 0.95f), 0.18f, 0.10f, 65);
+            float ang = Random.Range(-0.22f, 0.22f);
+            if (singleSlash)
+            {
+                float sign = Random.value < 0.5f ? 1f : -1f;
+                Vector2 d = new Vector2(Mathf.Cos(ang + sign * 0.785398f), Mathf.Sin(ang + sign * 0.785398f));
+                SpawnTaperedSlashLine(pos, d, 3.6f, 0.85f, 0.22f, Color.white, new Color(0.35f, 1f, 0.62f, 0f), 65);
+            }
+            else
+            {
+                Vector2 d1 = new Vector2(Mathf.Cos(ang + 0.785398f), Mathf.Sin(ang + 0.785398f));
+                Vector2 d2 = new Vector2(Mathf.Cos(ang - 0.785398f), Mathf.Sin(ang - 0.785398f));
+                SpawnTaperedSlashLine(pos, d1, 2.6f, 0.68f, 0.18f, new Color(1f, 0.98f, 0.85f, 0.95f), new Color(accentColor.r, accentColor.g, accentColor.b, 0f), 65);
+                SpawnTaperedSlashLine(pos, d2, 2.6f, 0.56f, 0.18f, new Color(accentColor.r, accentColor.g, accentColor.b, 0.95f), new Color(accentColor.r, accentColor.g, accentColor.b, 0f), 65);
+            }
 
             // 2. 피격 연기
-            DirectionalDust(pos, Vector2.up, new Color(0.84f, 0.84f, 0.88f, 0.58f), 8, 120f, 3.6f, 0.32f, 0.48f, -1.5f);
+            DirectionalDust(pos, Vector2.up, new Color(0.84f, 0.84f, 0.88f, 0.62f), 12, 120f, 5.5f, 0.48f, 0.55f, -1.5f);
+        }
+
+        /// <summary>더미 등 피격 시 피격 지점 반대 방향으로 원형 핏방울 파티클을 낭자하게 튀긴다.</summary>
+        public static void BloodSplatter(Vector2 hitPos, Vector2 enemyCenter, int count = 44)
+        {
+            if (I == null) return;
+            Vector2 away = enemyCenter - hitPos;
+            Vector2 baseDir = away.sqrMagnitude > 0.0004f ? away.normalized : Vector2.right;
+            float baseAngle = Mathf.Atan2(baseDir.y, baseDir.x) * Mathf.Rad2Deg;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (I.particles.Count > 520) break;
+                var sr = I.particlePool.Count > 0 ? I.particlePool.Pop() : MakeParticle();
+                sr.sprite = Art.Circle;
+                sr.gameObject.SetActive(true);
+                sr.transform.position = hitPos + Random.insideUnitCircle * 0.14f;
+
+                float tone = Random.value;
+                sr.color = tone < 0.45f
+                    ? new Color(0.92f, 0.08f, 0.10f, 1f)
+                    : (tone < 0.82f ? new Color(0.68f, 0.03f, 0.06f, 1f) : new Color(0.42f, 0.02f, 0.04f, 0.95f));
+
+                float s = Random.Range(0.24f, 0.62f);
+                sr.transform.localScale = Vector3.one * s;
+
+                float ang = (baseAngle + Random.Range(-55f, 55f)) * Mathf.Deg2Rad;
+                float spd = Random.Range(6.5f, 16.5f);
+                Vector2 v = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * spd + Vector2.up * Random.Range(1.2f, 3.8f);
+                float life = Random.Range(0.35f, 0.72f);
+                I.particles.Add(new Particle { sr = sr, vel = v, life = life, maxLife = life, gravity = 16f, startScale = s });
+            }
+        }
+
+        private static void SpawnTaperedSlashLine(Vector2 center, Vector2 dir, float halfLen, float startWidth, float duration, Color startColor, Color endColor, int order)
+        {
+            Vector2 d = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
+            var go = new GameObject("HitTaperedSlash") { layer = PixelRenderEffect.FxOverlayRenderLayer };
+            var lr = go.AddComponent<LineRenderer>();
+            lr.useWorldSpace = true;
+            lr.positionCount = 3;
+            lr.SetPosition(0, (Vector3)(center - d * halfLen));
+            lr.SetPosition(1, (Vector3)center);
+            lr.SetPosition(2, (Vector3)(center + d * halfLen));
+            lr.numCapVertices = 0;
+            lr.widthCurve = TaperedLineCurve;
+            lr.widthMultiplier = startWidth;
+            lr.sharedMaterial = GetSharedLineMat();
+            lr.sortingOrder = order;
+            lr.startColor = startColor;
+            lr.endColor = startColor;
+            go.AddComponent<TaperedSlashAnim>().Init(startWidth, duration, startColor, endColor);
+        }
+
+        private class TaperedSlashAnim : MonoBehaviour
+        {
+            private LineRenderer lr;
+            private float elapsed, duration, startWidth;
+            private Color startColor, endColor;
+
+            public void Init(float w, float dur, Color s, Color e)
+            {
+                startWidth = w; duration = Mathf.Max(0.02f, dur); startColor = s; endColor = e;
+            }
+
+            private void Awake() => lr = GetComponent<LineRenderer>();
+
+            private void Update()
+            {
+                if (lr == null) { Destroy(gameObject); return; }
+                elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(elapsed / duration);
+                Color c = Color.Lerp(startColor, endColor, u);
+                lr.startColor = c;
+                lr.endColor = c;
+                lr.widthMultiplier = Mathf.Lerp(startWidth, 0.02f, u);
+                if (u >= 1f) Destroy(gameObject);
+            }
+        }
+
+        public static float HitstopDuration { get; private set; } = 0.30f;
+        public static void SetHitstopDuration(float sec) => HitstopDuration = Mathf.Clamp(Mathf.Round(sec * 20f) / 20f, 0f, 1.0f);
+
+        private static float hitstopUntil;
+        private static bool hitstopActive;
+
+        /// <summary>타격감용 히트스톱(역경직): Time.timeScale 을 잠깐 0으로 멈췄다가 복원한다.</summary>
+        public static void Hitstop(float? durationOverride = null)
+        {
+            float duration = durationOverride ?? HitstopDuration;
+            if (I == null || duration <= 0f) return;
+            if (GameRoot.I != null && (GameRoot.I.Paused || GameRoot.I.StatusOpen)) return;
+            float targetEnd = Time.unscaledTime + duration;
+            if (targetEnd > hitstopUntil) hitstopUntil = targetEnd;
+            if (!hitstopActive) I.StartCoroutine(HitstopRoutine());
+        }
+
+        private static System.Collections.IEnumerator HitstopRoutine()
+        {
+            hitstopActive = true;
+            Time.timeScale = 0f;
+            while (Time.unscaledTime < hitstopUntil)
+            {
+                if (GameRoot.I != null && (GameRoot.I.Paused || GameRoot.I.StatusOpen))
+                {
+                    hitstopActive = false;
+                    yield break;
+                }
+                yield return null;
+            }
+            bool shouldPause = GameRoot.I != null && (GameRoot.I.Paused || GameRoot.I.StatusOpen);
+            Time.timeScale = shouldPause ? 0f : 1f;
+            hitstopActive = false;
         }
 
         public const float KillStrikeRedPhase = 0.08f;
@@ -204,18 +327,17 @@ namespace Laurel
         {
             if (I == null) return;
             // 뽑을 때 번쩍임
-            Burst(pos, new Color(1f, 0.96f, 0.88f, 1f), 14, 10f, 0.34f, 0.20f, 3f);
-            Burst(pos, new Color(1f, 0.22f, 0.16f, 0.95f), 10, 7.5f, 0.26f, 0.24f, 5f);
-            WaveRing(pos, 1.5f, 0.18f, new Color(1f, 0.35f, 0.25f, 0.95f));
-            CameraRig.Shake(0.14f);
+            Burst(pos, new Color(1f, 0.96f, 0.88f, 1f), 16, 11f, 0.36f, 0.22f, 3f);
+            Burst(pos, new Color(1f, 0.22f, 0.16f, 0.95f), 12, 8.5f, 0.28f, 0.26f, 5f);
+            WaveRing(pos, 2.1f, 0.20f, new Color(1f, 0.35f, 0.25f, 0.95f));
+            CameraRig.Shake(0.16f);
 
-            // X자 빨간 살해 이펙트 (처치 직선과 동일한 지속시간 상수 사용)
+            // X자 살해 이펙트 (하얀색 -> 빨간색 -> 검은색으로 변하며 소멸)
             float tilt = Random.Range(-0.14f, 0.14f);
             Vector2 d1 = new Vector2(Mathf.Cos(0.785398f + tilt), Mathf.Sin(0.785398f + tilt));
             Vector2 d2 = new Vector2(Mathf.Cos(-0.785398f + tilt), Mathf.Sin(-0.785398f + tilt));
-            Color redStart = new Color(1f, 0.14f, 0.12f, 1f);
-            SpawnStrikeLine(pos, d1, 2.8f, 2.8f, 0.36f, 0.28f, 0.04f, redStart, true);
-            SpawnStrikeLine(pos, d2, 2.8f, 2.8f, 0.36f, 0.28f, 0.04f, redStart, true);
+            SpawnStrikeLine(pos, d1, 4.6f, 4.6f, 1.15f, 0.88f, 0.10f, Color.white, true);
+            SpawnStrikeLine(pos, d2, 4.6f, 4.6f, 1.15f, 0.88f, 0.10f, Color.white, true);
         }
 
         private static readonly AnimationCurve TaperedLineCurve = new AnimationCurve(
@@ -227,7 +349,7 @@ namespace Laurel
         private static void SpawnStrikeLine(Vector2 center, Vector2 dir, float backLen, float frontLen, float w0, float w1, float w2, Color startColor, bool tapered = false)
         {
             Vector2 d = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
-            var go = new GameObject("KillStrikeLine");
+            var go = new GameObject("KillStrikeLine") { layer = PixelRenderEffect.FxOverlayRenderLayer };
             var lr = go.AddComponent<LineRenderer>();
             lr.useWorldSpace = true;
             if (tapered)
@@ -307,6 +429,7 @@ namespace Laurel
         private static SpriteRenderer MakeParticle()
         {
             var sr = Art.Quad(I.transform, "p", Art.Square, Color.white, Vector2.one * 0.2f, 60);
+            sr.gameObject.layer = PixelRenderEffect.FxOverlayRenderLayer;
             return sr;
         }
 
@@ -315,6 +438,7 @@ namespace Laurel
         {
             if (I == null || pts.Count < 2) return;
             var lr = I.linePool.Count > 0 ? I.linePool.Pop() : Art.Line(I.transform, "fxline", color, width, order);
+            lr.gameObject.layer = PixelRenderEffect.FxOverlayRenderLayer;
             lr.gameObject.SetActive(true);
             lr.startWidth = lr.endWidth = width;
             lr.sortingOrder = order;
@@ -963,7 +1087,7 @@ namespace Laurel
                 {
                     if (e != null && e.IsAlive && e.DistanceFrom(center) <= radius)
                     {
-                        e.TakeDamage(damage, "폭탄", new Color(1f, 0.38f, 0.14f), false);
+                        e.TakeDamage(damage, "폭탄", new Color(1f, 0.38f, 0.14f), false, e.ClosestPoint(center));
                         e.Status?.ApplyBurn(4f, 2f);
                     }
                 }

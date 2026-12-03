@@ -74,7 +74,8 @@ namespace Laurel
             while (xCur < W - wall)
             {
                 int seg = first ? Mathf.Max(s.spawnFlatWidth, segMin) : rng.Next(segMin, segMax + 1);
-                if (!first) h = Mathf.Clamp(h + rng.Next(-s.maxStepDown, s.maxStepUp + 1), gMin, gMax);
+                if (!first && rng.NextDouble() >= 0.35)
+                    h = Mathf.Clamp(h + rng.Next(-s.maxStepDown, s.maxStepUp + 1), gMin, gMax);
                 int end = Mathf.Min(W - wall, xCur + seg);
                 if (W - wall - end < segMin) end = W - wall; // 마지막에 2칸 미만 기둥이 남지 않게 흡수
                 for (int x = xCur; x < end; x++) ground[x] = h;

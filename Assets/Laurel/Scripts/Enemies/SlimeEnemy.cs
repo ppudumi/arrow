@@ -203,9 +203,9 @@ namespace Laurel
             }
         }
 
-        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
-            base.TakeDamage(amount, label, color, isArrowHit);
+            base.TakeDamage(amount, label, color, isArrowHit, hitPoint, singleSlash);
             if (hpFillSr != null && MaxHp > 0f)
             {
                 float w = Mathf.Max(0.9f, halfSize.x * 2f);

@@ -239,16 +239,42 @@ namespace Laurel
         private void DrawWorldOverlay()
         {
             var room = G.Room;
+            bool isDemeter = G.Combat != null && G.Combat.Retriever is DemeterHarvest;
             if (room != null)
             {
                 foreach (var e in room.Enemies)
                 {
-                    if (e == null || !e.IsAlive || e.IsBoss) continue;
-                    var p = WorldToGui(e.Center + Vector3.up * (e.HalfSize.y + 0.45f));
-                    if (ShowEnemyHealth) Bar(new Rect(p.x - 36, p.y, 72, 7), e.Hp / Mathf.Max(1f, e.MaxHp), e.IsElite ? new Color(1f, 0.5f, 0.2f) : new Color(0.9f, 0.25f, 0.25f), new Color(0, 0, 0, 0.6f));
-                    string badges = e.Status.Badges();
-                    if (e.IsElite || badges.Length > 0) Text(new Rect(p.x - 120, p.y - 26, 240, 24), (e.IsElite ? "<b>정예</b> " : "") + badges, new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter }, new Color(1f, 0.9f, 0.7f));
-                    if (e.StuckArrows.Count > 0) Text(new Rect(p.x + 38, p.y - 8, 60, 24), "↘" + e.StuckArrows.Count, tiny, new Color(0.8f, 0.9f, 1f));
+                    if (e == null || !e.IsAlive) continue;
+                    if (!e.IsBoss)
+                    {
+                        var p = WorldToGui(e.Center + Vector3.up * (e.HalfSize.y + 0.45f));
+                        if (ShowEnemyHealth) Bar(new Rect(p.x - 36, p.y, 72, 7), e.Hp / Mathf.Max(1f, e.MaxHp), e.IsElite ? new Color(1f, 0.5f, 0.2f) : new Color(0.9f, 0.25f, 0.25f), new Color(0, 0, 0, 0.6f));
+                        string badges = e.Status.Badges();
+                        if (e.IsElite || badges.Length > 0) Text(new Rect(p.x - 120, p.y - 26, 240, 24), (e.IsElite ? "<b>정예</b> " : "") + badges, new GUIStyle(tiny) { alignment = TextAnchor.MiddleCenter }, new Color(1f, 0.9f, 0.7f));
+                        if (!isDemeter && e.StuckArrows.Count > 0) Text(new Rect(p.x + 38, p.y - 8, 60, 24), "↘" + e.StuckArrows.Count, tiny, new Color(0.8f, 0.9f, 1f));
+                    }
+
+                    if (isDemeter && e.StuckArrows.Count > 0)
+                    {
+                        int stacks = e.StuckArrows.Count;
+                        var sp = WorldToGui(e.Center + Vector3.up * (e.HalfSize.y + 0.78f));
+                        var stackStyle = new GUIStyle(label) { fontSize = 20, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+                        string stackTxt = $"×{stacks}";
+                        Text(new Rect(sp.x - 50 + 2, sp.y - 28 + 2, 100, 26), stackTxt, stackStyle, new Color(0f, 0f, 0f, 0.8f));
+                        Text(new Rect(sp.x - 50, sp.y - 28, 100, 26), stackTxt, stackStyle, new Color(0.53f, 1f, 0.75f, 1f));
+
+                        int shown = Mathf.Min(stacks, 8);
+                        float pipW = 8f, pipH = 5f, gap = 2f;
+                        float totalW = shown * pipW + (shown - 1) * gap;
+                        float startX = sp.x - totalW * 0.5f;
+                        float pipY = sp.y - 2f;
+                        Rect(new Rect(startX - 2f, pipY - 2f, totalW + 4f, pipH + 4f), new Color(0.04f, 0.14f, 0.09f, 0.78f));
+                        for (int i = 0; i < shown; i++)
+                        {
+                            Color pipCol = (i % 2 == 0) ? new Color(0.53f, 1f, 0.75f, 1f) : new Color(0.14f, 0.79f, 0.47f, 1f);
+                            Rect(new Rect(startX + i * (pipW + gap), pipY, pipW, pipH), pipCol);
+                        }
+                    }
                 }
             }
             if (G.Combat != null && G.Combat.Active && G.Avatar != null)

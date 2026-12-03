@@ -25207,7 +25207,7 @@ SpriteRenderer:
   m_SortingOrder: -28
   m_MaskInteraction: 0
   m_Sprite: {fileID: -8130623153562809563, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.9}
+  m_Color: {r: 0.54, g: 0.56, b: 0.62, a: 0.9}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -25298,7 +25298,7 @@ SpriteRenderer:
   m_SortingOrder: -28
   m_MaskInteraction: 0
   m_Sprite: {fileID: -8130623153562809563, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.9}
+  m_Color: {r: 0.54, g: 0.56, b: 0.62, a: 0.9}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -25389,7 +25389,7 @@ SpriteRenderer:
   m_SortingOrder: -27
   m_MaskInteraction: 0
   m_Sprite: {fileID: -1191156522269009185, guid: d70cd2d5e6e6f094290d5847d6f6cfd4, type: 3}
-  m_Color: {r: 0.95, g: 0.93, b: 0.88, a: 0.5803922}
+  m_Color: {r: 0.51, g: 0.52, b: 0.56, a: 0.5803922}
   m_FlipX: 0
   m_FlipY: 0
   m_DrawMode: 0
@@ -26061,7 +26061,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Laurel.PixelRenderEffect
   pixelSize: 3
   outlineThickness: 1
-  renderMode: 0
+  renderMode: 2
   subCam: {fileID: 2054295421}
 --- !u!1 &2054295420
 GameObject:

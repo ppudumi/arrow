@@ -747,7 +747,7 @@ namespace pjs
 
         public void MarkNextHitCritical() => pendingNextHitCritical = true;
 
-        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
             if (dead || amount <= 0f) return;
             EnsureEnemyInitialized();
@@ -765,7 +765,7 @@ namespace pjs
 
             Hp = Mathf.Max(0f, Hp - amount);
             UpdateHpBar();
-            Fx.HitFlashAndSmoke(Center, color);
+            Fx.HitFlashAndSmoke(hitPoint ?? (Vector2)Center, color, singleSlash);
             flashT = 0f;
 
             int dmgInt = Mathf.Max(1, Mathf.RoundToInt(amount));

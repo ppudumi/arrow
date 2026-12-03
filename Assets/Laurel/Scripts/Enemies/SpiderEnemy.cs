@@ -297,9 +297,9 @@ namespace Laurel
             visual.localScale = new Vector3(sx * (1f + wobble) * (crawlDir >= 0 ? 1f : -1f), sy * (1f - wobble), 1f);
         }
 
-        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
-            base.TakeDamage(amount, label, color, isArrowHit);
+            base.TakeDamage(amount, label, color, isArrowHit, hitPoint, singleSlash);
             if (hpFillSr != null && MaxHp > 0f)
             {
                 float w = Mathf.Max(0.9f, halfSize.x * 2f);
@@ -449,9 +449,9 @@ namespace Laurel
             Destroy(gameObject);
         }
 
-        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
-            base.TakeDamage(amount, label, color, isArrowHit);
+            base.TakeDamage(amount, label, color, isArrowHit, hitPoint, singleSlash);
             if (hpFillSr != null && MaxHp > 0f)
             {
                 float w = 0.75f;

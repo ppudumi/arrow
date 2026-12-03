@@ -17674,7 +17674,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Laurel.PixelRenderEffect
   pixelSize: 3
   outlineThickness: 1
-  renderMode: 0
+  renderMode: 2
   subCam: {fileID: 2054295421}
 --- !u!1 &2054295420
 GameObject:

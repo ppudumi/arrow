@@ -41,9 +41,9 @@ namespace Laurel
             if (immortal && Hp <= 1f) Hp = 1f;
         }
 
-        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit)
+        public override void TakeDamage(float amount, string label, Color color, bool isArrowHit, Vector2? hitPoint = null, bool singleSlash = false)
         {
-            base.TakeDamage(amount, label, color, isArrowHit);
+            base.TakeDamage(amount, label, color, isArrowHit, hitPoint, singleSlash);
             if (immortal && Hp <= 1f) Hp = MaxHp;
         }
     }

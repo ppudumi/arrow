@@ -576,7 +576,7 @@ namespace Laurel
                     if (e.DistanceFrom(next) <= (form.p2 > 0 ? form.p2 : 0.9f))
                     {
                         grazed.Add(e);
-                        e.TakeDamage(form.p1 > 0 ? form.p1 : 5f, "마찰", new Color(0.9f, 0.7f, 0.5f), false);
+                        e.TakeDamage(form.p1 > 0 ? form.p1 : 5f, "마찰", new Color(0.9f, 0.7f, 0.5f), false, e.ClosestPoint(next));
                     }
                 }
             }

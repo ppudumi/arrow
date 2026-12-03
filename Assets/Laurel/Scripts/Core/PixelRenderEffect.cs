@@ -27,25 +27,39 @@ namespace Laurel
         public static bool GrayscaleFilterEnabled { get; set; } = false;
         public static int GlobalPixelSize { get; private set; } = 3;
         public static int GlobalOutlineThickness { get; private set; } = 1;
-        public static PixelRenderMode GlobalRenderMode { get; private set; } = PixelRenderMode.OutlineOnly;
+        public static int PlayerOutlineThickness { get; private set; } = 1;
+        public static int EnemyOutlineThickness { get; private set; } = 1;
+        public static int TerrainOutlineThickness { get; private set; } = 1;
+        public static int FxOutlineThickness { get; private set; } = 0;
+        public static PixelRenderMode GlobalRenderMode { get; private set; } = PixelRenderMode.FullScene;
         private static bool globalInitialized;
+
+        public static void SetPlayerOutlineThickness(int v) => PlayerOutlineThickness = Mathf.Clamp(v, MinOutlineThickness, MaxOutlineThickness);
+        public static void SetEnemyOutlineThickness(int v) => EnemyOutlineThickness = Mathf.Clamp(v, MinOutlineThickness, MaxOutlineThickness);
+        public static void SetTerrainOutlineThickness(int v) => TerrainOutlineThickness = Mathf.Clamp(v, MinOutlineThickness, MaxOutlineThickness);
+        public static void SetFxOutlineThickness(int v) => FxOutlineThickness = Mathf.Clamp(v, MinOutlineThickness, MaxOutlineThickness);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetGlobalState()
         {
             globalInitialized = false;
             IsPointerOverPixelSlider = false;
+            PlayerOutlineThickness = 1;
+            EnemyOutlineThickness = 1;
+            TerrainOutlineThickness = 1;
+            FxOutlineThickness = 0;
         }
 
         [Range(MinPixelSize, MaxPixelSize)]
         public int pixelSize = 3;
         [Range(MinOutlineThickness, MaxOutlineThickness)]
         public int outlineThickness = 1;
-        public PixelRenderMode renderMode = PixelRenderMode.OutlineOnly;
+        public PixelRenderMode renderMode = PixelRenderMode.FullScene;
         public Camera subCam;
 
         private const int PlayerOutlineRenderLayer = 31;
         private const int EnemyOutlineRenderLayer = 30;
+        public const int FxOverlayRenderLayer = 29;
 
         private Camera mainCam;
         private Camera charCam;
@@ -53,6 +67,8 @@ namespace Laurel
         private RenderTexture rt;
         private RenderTexture charRt;
         private RenderTexture enemyRt;
+        private RenderTexture terrainRt;
+        private RenderTexture fxRt;
         private int rtW, rtH;
         private bool draggingPixel;
         private bool draggingOutline;
@@ -60,6 +76,8 @@ namespace Laurel
         private GUIStyle radioLabelStyle;
         private Material outlineMat;
         private Material enemyOutlineMat;
+        private Material terrainOutlineMat;
+        private Material fxOutlineMat;
         private Material grayscaleMat;
         private RenderTexture grayRt;
         private int grayW, grayH;
@@ -118,7 +136,9 @@ namespace Laurel
 
             bool needFullSceneRt = renderMode == PixelRenderMode.FullScene && pixelSize > 1;
             bool needGrayRt = !needFullSceneRt && GrayscaleFilterEnabled;
-            bool needCharRt = renderMode != PixelRenderMode.FullScene || pixelSize > 1;
+            bool needCharRt = renderMode != PixelRenderMode.FullScene || pixelSize > 1
+                || TerrainOutlineThickness > 0 || FxOutlineThickness > 0
+                || PlayerOutlineThickness > 0 || EnemyOutlineThickness > 0;
             if (!needGrayRt && grayRt != null) { grayRt.Release(); grayRt = null; }
             if (!needCharRt && !needGrayRt)
             {
@@ -130,11 +150,13 @@ namespace Laurel
             int wantW = Mathf.Max(64, Screen.width / pixelSize);
             int wantH = Mathf.Max(36, Screen.height / pixelSize);
             if (!needFullSceneRt && rt != null) { rt.Release(); rt = null; }
-            if (needCharRt && (charRt == null || enemyRt == null || rtW != wantW || rtH != wantH || (needFullSceneRt && rt == null)))
+            if (needCharRt && (charRt == null || enemyRt == null || terrainRt == null || fxRt == null || rtW != wantW || rtH != wantH || (needFullSceneRt && rt == null)))
             {
                 if (rt != null) { rt.Release(); rt = null; }
                 if (charRt != null) { charRt.Release(); charRt = null; }
                 if (enemyRt != null) { enemyRt.Release(); enemyRt = null; }
+                if (terrainRt != null) { terrainRt.Release(); terrainRt = null; }
+                if (fxRt != null) { fxRt.Release(); fxRt = null; }
                 rtW = wantW;
                 rtH = wantH;
                 if (needFullSceneRt)
@@ -158,6 +180,18 @@ namespace Laurel
                     wrapMode = TextureWrapMode.Clamp
                 };
                 enemyRt.Create();
+                terrainRt = new RenderTexture(rtW, rtH, 16, RenderTextureFormat.ARGB32)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                terrainRt.Create();
+                fxRt = new RenderTexture(rtW, rtH, 16, RenderTextureFormat.ARGB32)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                fxRt.Create();
             }
             if (needGrayRt && (grayRt == null || grayW != Screen.width || grayH != Screen.height))
             {
@@ -180,8 +214,8 @@ namespace Laurel
                 subCam.backgroundColor = mainCam.backgroundColor;
                 subCam.clearFlags = mainCam.clearFlags;
                 subCam.cullingMask = renderMode == PixelRenderMode.PlayerAndOutline
-                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer))
-                    : savedCullingMask;
+                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer) | (1 << FxOverlayRenderLayer))
+                    : savedCullingMask & ~(1 << FxOverlayRenderLayer);
                 subCam.targetTexture = needFullSceneRt ? rt : grayRt;
                 subCam.enabled = true;
                 mainCam.cullingMask = 0;
@@ -190,8 +224,8 @@ namespace Laurel
             {
                 if (subCam.enabled) subCam.enabled = false;
                 mainCam.cullingMask = renderMode == PixelRenderMode.PlayerAndOutline
-                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer))
-                    : savedCullingMask;
+                    ? savedCullingMask & ~((1 << PlayerOutlineRenderLayer) | (1 << EnemyOutlineRenderLayer) | (1 << FxOverlayRenderLayer))
+                    : savedCullingMask & ~(1 << FxOverlayRenderLayer);
             }
 
             if (needCharRt) RenderPlayerSilhouette();
@@ -313,6 +347,20 @@ namespace Laurel
                 charCam.targetTexture = enemyRt;
                 charCam.Render();
             }
+
+            if (terrainRt != null && TerrainOutlineThickness > 0)
+            {
+                charCam.cullingMask = Layers.TerrainMask;
+                charCam.targetTexture = terrainRt;
+                charCam.Render();
+            }
+
+            if (fxRt != null)
+            {
+                charCam.cullingMask = 1 << FxOverlayRenderLayer;
+                charCam.targetTexture = fxRt;
+                charCam.Render();
+            }
         }
 
         private bool TryGetPlayerScreenRect(out Rect guiRect, out Rect uvRect)
@@ -357,7 +405,9 @@ namespace Laurel
 
             bool drawFullScene = renderMode == PixelRenderMode.FullScene && pixelSize > 1 && rt != null;
             bool drawGrayScene = !drawFullScene && GrayscaleFilterEnabled && grayRt != null;
-            bool drawCharOverlay = (renderMode != PixelRenderMode.FullScene || pixelSize > 1)
+            bool drawCharOverlay = (renderMode != PixelRenderMode.FullScene || pixelSize > 1
+                || TerrainOutlineThickness > 0 || FxOutlineThickness > 0
+                || PlayerOutlineThickness > 0 || EnemyOutlineThickness > 0)
                 && charRt != null && GameRoot.I != null
                 && ((GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy) || trackedEnemies.Count > 0);
 
@@ -386,21 +436,39 @@ namespace Laurel
 
                 if (drawCharOverlay)
                 {
+                    bool outlineOnlyPass = renderMode == PixelRenderMode.OutlineOnly || (renderMode == PixelRenderMode.FullScene && pixelSize <= 1);
+                    if (terrainRt != null && TerrainOutlineThickness > 0)
+                    {
+                        if (terrainOutlineMat == null)
+                        {
+                            var sh = Resources.Load<Shader>("LaurelFx/PixelOutline") ?? Shader.Find("Laurel/PixelOutline");
+                            if (sh != null) terrainOutlineMat = new Material(sh);
+                        }
+                        if (terrainOutlineMat != null)
+                        {
+                            terrainOutlineMat.SetColor("_OutlineColor", Color.black);
+                            terrainOutlineMat.SetFloat("_Thickness", TerrainOutlineThickness);
+                            terrainOutlineMat.SetFloat("_OutlineOnly", 1f);
+                            terrainOutlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
+                            Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), terrainRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, terrainOutlineMat);
+                        }
+                    }
+
                     if (outlineMat == null)
                     {
                         var sh = Resources.Load<Shader>("LaurelFx/PixelOutline") ?? Shader.Find("Laurel/PixelOutline");
                         if (sh != null) outlineMat = new Material(sh);
                     }
-                    if (outlineMat != null && GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy)
+                    if (outlineMat != null && GameRoot.I.PlayerGO != null && GameRoot.I.PlayerGO.activeInHierarchy && (!outlineOnlyPass || PlayerOutlineThickness > 0))
                     {
                         outlineMat.SetColor("_OutlineColor", Color.black);
-                        outlineMat.SetFloat("_Thickness", outlineThickness);
-                        outlineMat.SetFloat("_OutlineOnly", renderMode == PixelRenderMode.OutlineOnly ? 1f : 0f);
+                        outlineMat.SetFloat("_Thickness", PlayerOutlineThickness);
+                        outlineMat.SetFloat("_OutlineOnly", outlineOnlyPass ? 1f : 0f);
                         outlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
                         Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), charRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, outlineMat);
                     }
 
-                    if (enemyRt != null && trackedEnemies.Count > 0)
+                    if (enemyRt != null && trackedEnemies.Count > 0 && (!outlineOnlyPass || EnemyOutlineThickness > 0))
                     {
                         if (enemyOutlineMat == null)
                         {
@@ -410,10 +478,34 @@ namespace Laurel
                         if (enemyOutlineMat != null)
                         {
                             enemyOutlineMat.SetColor("_OutlineColor", Color.white);
-                            enemyOutlineMat.SetFloat("_Thickness", outlineThickness);
-                            enemyOutlineMat.SetFloat("_OutlineOnly", renderMode == PixelRenderMode.OutlineOnly ? 1f : 0f);
+                            enemyOutlineMat.SetFloat("_Thickness", EnemyOutlineThickness);
+                            enemyOutlineMat.SetFloat("_OutlineOnly", outlineOnlyPass ? 1f : 0f);
                             enemyOutlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
                             Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), enemyRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, enemyOutlineMat);
+                        }
+                    }
+
+                    if (fxRt != null)
+                    {
+                        if (FxOutlineThickness > 0)
+                        {
+                            if (fxOutlineMat == null)
+                            {
+                                var sh = Resources.Load<Shader>("LaurelFx/PixelOutline") ?? Shader.Find("Laurel/PixelOutline");
+                                if (sh != null) fxOutlineMat = new Material(sh);
+                            }
+                            if (fxOutlineMat != null)
+                            {
+                                fxOutlineMat.SetColor("_OutlineColor", Color.black);
+                                fxOutlineMat.SetFloat("_Thickness", FxOutlineThickness);
+                                fxOutlineMat.SetFloat("_OutlineOnly", 0f);
+                                fxOutlineMat.SetFloat("_Grayscale", GrayscaleFilterEnabled ? 1f : 0f);
+                                Graphics.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), fxRt, new Rect(0f, 0f, 1f, 1f), 0, 0, 0, 0, fxOutlineMat);
+                            }
+                        }
+                        else
+                        {
+                            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), fxRt, ScaleMode.StretchToFill, true);
                         }
                     }
                 }
@@ -462,6 +554,9 @@ namespace Laurel
             {
                 outlineThickness = nextOutline;
                 GlobalOutlineThickness = nextOutline;
+                PlayerOutlineThickness = nextOutline;
+                EnemyOutlineThickness = nextOutline;
+                TerrainOutlineThickness = nextOutline;
             }
 
             GUI.color = new Color(0.32f, 0.28f, 0.22f, 0.8f);
